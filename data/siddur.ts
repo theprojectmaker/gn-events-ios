@@ -7,11 +7,22 @@ export interface Service { id: string; label: string; parts: Part[]; missing: st
 export interface Book { services: Service[] }
 export type Nusach = "ashkenaz" | "sefard" | "edot";
 
-export const NUSACHOT: { id: Nusach; label: string }[] = [
-  { id: "ashkenaz", label: "Ashkenaz" },
-  { id: "sefard", label: "Sefard" },
-  { id: "edot", label: "Edut HaMizrach" },
+export const NUSACHOT: { id: Nusach; label: string; en: string }[] = [
+  { id: "ashkenaz", label: "אשכנז", en: "Ashkenaz" },
+  { id: "sefard", label: "ספרד", en: "Sefard" },
+  { id: "edot", label: "עדות המזרח", en: "Edut HaMizrach" },
 ];
+
+export const HE_SERVICE: Record<string, string> = {
+  shacharit: "שחרית",
+  mincha: "מנחה",
+  arvit: "מעריב",
+  bentching: "ברכת המזון",
+  berachot: "ברכות",
+  bedtime: "קריאת שמע שעל המיטה",
+  hallel: "הלל",
+  chanukah: "הדלקת נרות חנוכה",
+};
 
 // Each book is about 1 MB, so only the chosen one is loaded.
 export function book(n: Nusach): Book {
@@ -22,7 +33,7 @@ export function book(n: Nusach): Book {
 
 export interface SiddurPrefs { nusach: Nusach; size: number; english: boolean; place: Record<string, number> }
 const KEY = "gnevents.siddur";
-let state: SiddurPrefs = { nusach: "ashkenaz", size: 24, english: true, place: {} };
+let state: SiddurPrefs = { nusach: "ashkenaz", size: 24, english: false, place: {} };
 const subs = new Set<(s: SiddurPrefs) => void>();
 const loading = AsyncStorage.getItem(KEY)
   .then((v) => {

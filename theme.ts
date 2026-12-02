@@ -22,3 +22,14 @@ export const F = {
 };
 
 export const R = { card: 24, pill: 999 };
+
+// The Siddur is a printed book, not part of the app's dark look: white pages, black ink, rubric red.
+export const BOOK = {
+  bg: "#E4E8EE",
+  paper: "#FFFFFF",
+  back: "#E9ECF0",
+  ink: "#141414",
+  mute: "#7A7F88",
+  rubric: "#8E1B1B",
+  rule: "#CDD2DA",
+};

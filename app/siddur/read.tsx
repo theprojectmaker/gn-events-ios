@@ -1,108 +1,59 @@
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import { book, savePlace, setSiddur, useSiddur, type Line } from "../../data/siddur";
-import { C, F, R } from "../../theme";
+import { StatusBar } from "expo-status-bar";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BookReader } from "../../components/BookReader";
+import { HE_SERVICE, book, savePlace, setSiddur, useSiddur } from "../../data/siddur";
+import { BOOK as K, F } from "../../theme";
 
-type Item = { key: string; title: string; ht: string } | { key: string; line: Line };
-
-// Continuous reading from the chosen section to the end of the service.
+// The service as a Hebrew book: pages turn right to left, translation is optional.
 export default function Read() {
   const { service, part } = useLocalSearchParams<{ service: string; part: string }>();
   const { nusach, size, english } = useSiddur();
+  const insets = useSafeAreaInsets();
   const sv = book(nusach).services.find((x) => x.id === service);
-  const from = Math.max(0, Math.min(Number(part) || 0, (sv?.parts.length ?? 1) - 1));
-
-  useEffect(() => {
-    if (sv) savePlace(`${nusach}.${sv.id}`, from);
-  }, [nusach, service, from]);
-
-  const items = useMemo<Item[]>(
-    () =>
-      (sv?.parts ?? []).slice(from).flatMap((p, pi) => [
-        { key: `t${pi}`, title: p.t, ht: p.ht },
-        ...p.lines.map((line, i) => ({ key: `${pi}.${i}`, line })),
-      ]),
-    [sv, from],
-  );
+  if (!sv) return null;
+  const from = Math.max(0, Math.min(Number(part) || 0, sv.parts.length - 1));
 
   return (
-    <View style={s.root}>
-      <Stack.Screen options={{ title: sv?.label ?? "Siddur" }} />
+    <View style={[s.root, { paddingBottom: Math.max(insets.bottom, 6) }]}>
+      <StatusBar style="dark" />
+      <Stack.Screen
+        options={{
+          title: HE_SERVICE[sv.id] ?? sv.label,
+          headerStyle: { backgroundColor: K.bg },
+          headerTintColor: "#2B2F36",
+          headerTitleStyle: { fontFamily: F.he, fontSize: 22, color: K.ink },
+        }}
+      />
       <View style={s.bar}>
-        <Pressable style={s.chip} onPress={() => setSiddur({ size: Math.max(18, size - 2) })}>
-          <Text style={s.chipText}>A-</Text>
+        <Pressable onPress={() => setSiddur({ size: Math.max(18, size - 2) })} hitSlop={10} accessibilityLabel="Smaller text">
+          <Text style={s.tool}>א−</Text>
         </Pressable>
-        <Pressable style={s.chip} onPress={() => setSiddur({ size: Math.min(44, size + 2) })}>
-          <Text style={s.chipText}>A+</Text>
+        <Pressable onPress={() => setSiddur({ size: Math.min(40, size + 2) })} hitSlop={10} accessibilityLabel="Larger text">
+          <Text style={[s.tool, { fontSize: 22 }]}>א+</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
-        {["Hebrew", "+ English"].map((o) => {
-          const on = (english ? "+ English" : "Hebrew") === o;
-          return (
-            <Pressable key={o} onPress={() => setSiddur({ english: o !== "Hebrew" })} style={[s.chip, on && s.chipOn]}>
-              <Text style={[s.chipText, on && { color: "#000" }]}>{o}</Text>
-            </Pressable>
-          );
-        })}
+        <Pressable onPress={() => setSiddur({ english: !english })} hitSlop={10}>
+          <Text style={[s.toggle, english && s.toggleOn]}>Translation</Text>
+        </Pressable>
       </View>
-      <FlatList
-        style={s.page}
-        data={items}
-        keyExtractor={(i) => i.key}
-        initialNumToRender={12}
-        contentContainerStyle={s.list}
-        renderItem={({ item }) =>
-          "title" in item ? (
-            <View style={s.head}>
-              <Text style={s.section}>{item.title}</Text>
-              <Text style={s.heSection}>{item.ht}</Text>
-            </View>
-          ) : (
-            <View style={{ marginBottom: 18 }}>
-              <Text
-                selectable
-                style={[
-                  s.he,
-                  item.line.n
-                    ? { fontSize: 15, lineHeight: 22, color: C.sub, fontFamily: F.reg }
-                    : { fontSize: size, lineHeight: size * 1.6, color: C.ink },
-                ]}
-              >
-                {item.line.h}
-              </Text>
-              {english && item.line.e ? (
-                <Text
-                  selectable
-                  style={{
-                    fontFamily: F.reg,
-                    color: C.sub,
-                    marginTop: 6,
-                    fontSize: Math.max(14, size * 0.62),
-                    lineHeight: Math.max(20, size * 0.92),
-                  }}
-                >
-                  {item.line.e}
-                </Text>
-              ) : null}
-            </View>
-          )
-        }
+      <BookReader
+        key={`${nusach}.${sv.id}`}
+        parts={sv.parts}
+        startPart={from}
+        size={size}
+        english={english}
+        onPart={(i) => savePlace(`${nusach}.${sv.id}`, i)}
       />
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg },
-  bar: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 10 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: R.pill, backgroundColor: C.card },
-  chipOn: { backgroundColor: C.teal },
-  chipText: { fontFamily: F.bold, fontSize: 14, color: C.sub },
-  page: { backgroundColor: C.card, marginHorizontal: 12, marginBottom: 12, borderRadius: 26 },
-  list: { paddingHorizontal: 22, paddingTop: 10, paddingBottom: 60, width: "100%", maxWidth: 640, alignSelf: "center" },
-  head: { flexDirection: "row", gap: 12, marginTop: 22, marginBottom: 12 },
-  section: { flex: 1, fontFamily: F.bold, fontSize: 12, letterSpacing: 1.4, color: C.teal, textTransform: "uppercase" },
-  heSection: { fontFamily: F.he, fontSize: 15, color: C.teal, textAlign: "right", writingDirection: "rtl", flexShrink: 1 },
-  he: { fontFamily: F.he, textAlign: "right", writingDirection: "rtl" },
+  root: { flex: 1, backgroundColor: K.bg },
+  bar: { flexDirection: "row", alignItems: "center", gap: 22, paddingHorizontal: 22, paddingBottom: 6 },
+  tool: { fontFamily: F.he, fontSize: 18, color: "#4B5563" },
+  toggle: { fontFamily: F.semi, fontSize: 13, color: "#6B7280", paddingBottom: 2, borderBottomWidth: 1, borderBottomColor: "transparent" },
+  toggleOn: { color: K.rubric, borderBottomColor: K.rubric },
 });
