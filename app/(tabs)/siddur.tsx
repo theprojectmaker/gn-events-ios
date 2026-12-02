@@ -3,11 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, AppState, Dimensions, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookPart, BookReader, heNum } from "../../components/BookReader";
-import { Segments } from "../../components/Segments";
 import { DailyMishnah, loadMishnah, titleOf } from "../../data/mishnah";
 import { chanukahCandlesNow, currentPrayer, hallelToday } from "../../data/prayer";
 import { HE_SERVICE, NUSACHOT, book, savePlace, setSiddur, useSiddur } from "../../data/siddur";
-import { C, F, R } from "../../theme";
+import { BOOK as K, C, F, R } from "../../theme";
 
 const HANDLE = 42;
 const ROW = 56;
@@ -101,15 +100,14 @@ export default function Siddur() {
   const tefila = view === "tefila";
   return (
     <View ref={root} onLayout={measure} style={s.screen}>
-      <View style={[s.modes, { paddingTop: insets.top + 6 }]}>
-        <Segments
-          hebrew
-          options={["משניות", "תפילה"]}
-          value={tefila ? "תפילה" : "משניות"}
-          onChange={(l) => setView(l === "תפילה" ? "tefila" : "mishnayot")}
-        />
+      <View style={[s.modes, { paddingTop: insets.top + 8 }]}>
+        {(["mishnayot", "tefila"] as const).map((v) => (
+          <Pressable key={v} onPress={() => setView(v)} hitSlop={8} accessibilityRole="button" accessibilityState={{ selected: view === v }}>
+            <Text style={[s.mode, view === v && s.modeOn]}>{v === "tefila" ? "תפילה" : "משניות"}</Text>
+          </Pressable>
+        ))}
       </View>
-      <View style={[s.book, { marginTop: 8, marginBottom: tefila ? reserve + HANDLE + 12 : reserve + 10 }]}>
+      <View style={[s.book, { marginBottom: tefila ? reserve + HANDLE : reserve }]}>
         {!tefila ? (
           mishnah ? (
             <BookReader
@@ -119,6 +117,7 @@ export default function Siddur() {
               startItem={0}
               size={SIZE}
               head="משנה יומית"
+              flat
               onItem={() => {}}
             />
           ) : (
@@ -139,16 +138,16 @@ export default function Siddur() {
             startItem={place[`${nusach}.${sv.id}.v2`] ?? 0}
             size={SIZE}
             head={`${HE_SERVICE[sv.id] ?? sv.label} · ${NUSACHOT.find((n) => n.id === nusach)!.label}`}
+            flat
             onItem={(i) => savePlace(`${nusach}.${sv.id}.v2`, i)}
           />
         ) : null}
       </View>
 
       {tefila ? (
-      <Animated.View style={[s.panel, { bottom: reserve + 6, height: h }]}>
+      <Animated.View style={[s.panel, open && s.panelOpen, { bottom: reserve, height: h }]}>
         <Pressable style={s.handle} onPress={() => toggle(!open)} accessibilityRole="button" accessibilityLabel="Other prayers">
-          <View style={s.grab} />
-          <Text style={s.handleText}>{open ? "סגור" : "תפילות נוספות"}</Text>
+          <Text style={s.handleText}>{open ? "סגור  ⌄" : "תפילות נוספות  ⌃"}</Text>
         </Pressable>
         <View style={s.nusach}>
           {NUSACHOT.map((n) => (
@@ -184,16 +183,18 @@ export default function Siddur() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  modes: { paddingHorizontal: 12, alignItems: "flex-end" },
+  screen: { flex: 1, backgroundColor: K.paper },
+  modes: { flexDirection: "row", justifyContent: "flex-end", gap: 22, paddingHorizontal: 22, paddingBottom: 6, backgroundColor: K.paper },
+  mode: { fontFamily: F.he, fontSize: 19, color: C.sub, paddingBottom: 3, borderBottomWidth: 2, borderBottomColor: "transparent" },
+  modeOn: { color: C.ink, borderBottomColor: C.teal },
   msg: { flex: 1, borderRadius: 26, backgroundColor: C.card, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 },
   msgText: { fontFamily: F.he, fontSize: 18, color: C.sub, textAlign: "center" },
   retry: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 20, paddingVertical: 9 },
   retryText: { fontFamily: F.he, fontSize: 17, color: "#000" },
-  book: { flex: 1, marginHorizontal: 10 },
-  panel: { position: "absolute", left: 10, right: 10, backgroundColor: C.card, borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: C.line },
+  book: { flex: 1 },
+  panel: { position: "absolute", left: 0, right: 0, overflow: "hidden", backgroundColor: K.paper },
+  panelOpen: { left: 10, right: 10, backgroundColor: "#141C1E", borderRadius: 26, borderWidth: 1, borderColor: C.line },
   handle: { height: HANDLE, alignItems: "center", justifyContent: "center" },
-  grab: { width: 38, height: 4, borderRadius: 2, backgroundColor: C.line, marginBottom: 3 },
   handleText: { fontFamily: F.he, fontSize: 15, color: C.sub },
   nusach: { height: NUSACH_ROW, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   nTab: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: R.pill, backgroundColor: "#182123" },

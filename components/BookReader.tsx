@@ -329,6 +329,7 @@ export function BookReader({
   startItem,
   size,
   head,
+  flat,
   onItem,
 }: {
   parts: BookPart[];
@@ -336,6 +337,7 @@ export function BookReader({
   startItem: number;
   size: number;
   head: string;
+  flat?: boolean;
   onItem: (item: number) => void;
 }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -536,7 +538,7 @@ export function BookReader({
   const curlFace = useCallback(() => face(top), [top, text, items, size, dim.w, dim.h, dim.top, dim.bottom, head]);
 
   return (
-    <View style={s.stage} onLayout={onBox} {...pan.panHandlers}>
+    <View style={[s.stage, flat && { borderRadius: 0 }]} onLayout={onBox} {...pan.panHandlers}>
       {ready && placed ? (
         <View style={{ width: box.w, height: box.h }}>
           {base >= 0 && base < count ? (
