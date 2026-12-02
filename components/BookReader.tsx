@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Image, LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Image, LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { Part } from "../data/siddur";
@@ -435,6 +435,16 @@ export function BookReader({
   const flipRef = useRef<null | "fwd" | "back">(null);
   const live = useRef({ cur: 0, count: 0, w: 0 });
   live.current = { cur, count, w: box.w };
+  // If the pages cannot be set within nine seconds, show the plain text instead of an empty screen.
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    if (!ready || placed) {
+      setStuck(false);
+      return;
+    }
+    const t = setTimeout(() => setStuck(true), 9000);
+    return () => clearTimeout(t);
+  }, [ready, placed, sig]);
   const [touched, setTouched] = useState(false);
   const [hint, setHint] = useState(false);
 
@@ -536,6 +546,16 @@ export function BookReader({
   const base = flip === "fwd" ? cur + 1 : cur;
   const top = flip === "fwd" ? cur : flip === "back" ? cur - 1 : -1;
   const curlFace = useCallback(() => face(top), [top, text, items, size, dim.w, dim.h, dim.top, dim.bottom, head]);
+
+  if (stuck && !placed) {
+    return (
+      <ScrollView style={s.stage} contentContainerStyle={{ paddingHorizontal: PAD_X, paddingTop: 40, paddingBottom: 80 }}>
+        {items.map((it, i) => (
+          <Row key={i} item={it} size={size} />
+        ))}
+      </ScrollView>
+    );
+  }
 
   return (
     <View style={[s.stage, flat && { borderRadius: 0 }]} onLayout={onBox} {...pan.panHandlers}>

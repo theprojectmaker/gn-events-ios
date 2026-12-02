@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, AppState, Dimensions, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookPart, BookReader, heNum } from "../../components/BookReader";
+import { SafeBook } from "../../components/SafeBook";
 import { DailyMishnah, loadMishnah, titleOf } from "../../data/mishnah";
 import { chanukahCandlesNow, currentPrayer, hallelToday } from "../../data/prayer";
 import { HE_SERVICE, NUSACHOT, book, savePlace, setSiddur, useSiddur } from "../../data/siddur";
@@ -110,7 +111,7 @@ export default function Siddur() {
       <View style={[s.book, { marginBottom: tefila ? reserve + HANDLE : reserve }]}>
         {!tefila ? (
           mishnah ? (
-            <BookReader
+            <SafeBook><BookReader
               key={`mishnah.${mishnah.date}`}
               parts={mParts}
               cacheKey={`mishnah.${mishnah.date}`}
@@ -119,7 +120,7 @@ export default function Siddur() {
               head="משנה יומית"
               flat
               onItem={() => {}}
-            />
+            /></SafeBook>
           ) : (
             <View style={s.msg}>
               <Text style={s.msgText}>{mishnah === null ? "לא ניתן לטעון את המשנה. בדקו חיבור לאינטרנט." : "טוען…"}</Text>
@@ -131,7 +132,7 @@ export default function Siddur() {
             </View>
           )
         ) : loaded ? (
-          <BookReader
+          <SafeBook><BookReader
             key={`${nusach}.${sv.id}`}
             parts={parts}
             cacheKey={`${nusach}.${sv.id}`}
@@ -140,7 +141,7 @@ export default function Siddur() {
             head={`${HE_SERVICE[sv.id] ?? sv.label} · ${NUSACHOT.find((n) => n.id === nusach)!.label}`}
             flat
             onItem={(i) => savePlace(`${nusach}.${sv.id}.v2`, i)}
-          />
+          /></SafeBook>
         ) : null}
       </View>
 
