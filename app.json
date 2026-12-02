@@ -41,6 +41,12 @@
       ],
       "expo-font"
     ],
-    "owner": "solomonsasson"
+    "owner": "solomonsasson",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "f32e13a1-cd3c-4d50-aced-167f72b578a5"
+      }
+    }
   }
 }
