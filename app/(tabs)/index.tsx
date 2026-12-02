@@ -1,45 +1,41 @@
-import { FlatList, StyleSheet, Text, View } from "react-native";
-import { Post } from "../../data/posts";
+import { Link } from "expo-router";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Board } from "../../components/Board";
+import { Masthead } from "../../components/Masthead";
 import { useStore } from "../../data/store";
-import { PostCard } from "../../components/PostCard";
-import { C } from "../../theme";
+import { C, F } from "../../theme";
 
-function todayIso() {
-  const d = new Date();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${m}-${day}`;
-}
-
-// Date order: soonest upcoming flyer first; flyers whose date passed drop off; undated ones go last.
-function order(posts: Post[]) {
-  const today = todayIso();
-  const dated = posts
-    .filter((p) => p.date && p.date >= today)
-    .sort((a, b) => a.date!.localeCompare(b.date!) || (a.time ?? "").localeCompare(b.time ?? ""));
-  const undated = posts
-    .filter((p) => !p.date)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return [...dated, ...undated];
-}
-
-export default function Flyers() {
+export default function Home() {
   const { posts, ready } = useStore();
+  const newest = [...posts].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
     <View style={s.screen}>
-      <FlatList
-        data={order(posts)}
-        keyExtractor={(p) => p.id}
-        contentContainerStyle={s.list}
-        renderItem={({ item }) => <PostCard post={item} />}
-        ListEmptyComponent={<Text style={s.empty}>{ready ? "No upcoming flyers." : "Loading..."}</Text>}
+      <Masthead
+        title="GN Events"
+        sub="New in the group"
+        right={
+          <Link href="/add" asChild>
+            <Pressable style={s.add} accessibilityRole="button" accessibilityLabel="Add a post">
+              <Text style={s.addText}>+</Text>
+            </Pressable>
+          </Link>
+        }
       />
+      <ScrollView contentContainerStyle={s.content}>
+        {newest.length ? (
+          <Board posts={newest} />
+        ) : (
+          <Text style={s.empty}>{ready ? "No posts yet. Tap + to add the first poster." : "Loading..."}</Text>
+        )}
+      </ScrollView>
     </View>
   );
 }
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  list: { padding: 16 },
-  empty: { textAlign: "center", marginTop: 40, color: C.sub },
+  content: { padding: 16, paddingTop: 8, paddingBottom: 130 },
+  empty: { fontFamily: F.reg, color: C.sub, textAlign: "center", marginTop: 40, fontSize: 15 },
+  add: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.teal, alignItems: "center", justifyContent: "center" },
+  addText: { fontFamily: F.bold, fontSize: 28, lineHeight: 30, color: "#000" },
 });

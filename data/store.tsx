@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Post, seedPosts } from "./posts";
 
-const POSTS_KEY = "gnevents.posts.v2";
+const POSTS_KEY = "gnevents.posts.v3";
 
 type Store = {
   ready: boolean;

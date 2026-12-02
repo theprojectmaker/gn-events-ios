@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { C } from "../theme";
+import { C, F, R } from "../theme";
 
 export function Segments({
   options,
@@ -30,9 +30,9 @@ export function Segments({
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: "row", backgroundColor: C.card, borderRadius: 10, padding: 3 },
-  seg: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: "center" },
-  on: { backgroundColor: C.deep },
-  text: { color: C.sub, fontWeight: "600", fontSize: 13 },
+  row: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+  seg: { paddingHorizontal: 15, paddingVertical: 9, borderRadius: R.pill, backgroundColor: C.card },
+  on: { backgroundColor: C.teal },
+  text: { fontFamily: F.bold, fontSize: 14, color: C.sub },
   textOn: { color: "#000" },
 });

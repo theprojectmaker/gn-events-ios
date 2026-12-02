@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Loaded, Minyan, loadMinyanim } from "../../data/zmanim";
-import { C } from "../../theme";
+import { Masthead } from "../../components/Masthead";
+import { RoofCard } from "../../components/RoofCard";
+import { Loaded, loadMinyanim } from "../../data/zmanim";
+import { C, F, R } from "../../theme";
 
 function until(at: number, now: number) {
   const m = Math.max(0, Math.round((at - now) / 60000));
@@ -9,24 +11,6 @@ function until(at: number, now: number) {
   if (m < 60) return `in ${m} min`;
   const h = Math.floor(m / 60);
   return `in ${h} hr${m % 60 ? ` ${m % 60} min` : ""}`;
-}
-
-function Row({ m, now, last }: { m: Minyan; now: number; last: boolean }) {
-  return (
-    <View style={[s.row, !last && s.rule]}>
-      <View style={{ flex: 1 }}>
-        <Text style={s.shul}>{m.shul}</Text>
-        <Text style={s.sub}>
-          <Text style={{ color: m.color }}>{m.type}</Text>
-          {m.detail ? `  ·  ${m.detail}` : ""}
-        </Text>
-      </View>
-      <View style={{ alignItems: "flex-end" }}>
-        <Text style={s.time}>{m.time}</Text>
-        <Text style={s.sub}>{until(m.at, now)}</Text>
-      </View>
-    </View>
-  );
 }
 
 export default function MinyanTab() {
@@ -47,73 +31,87 @@ export default function MinyanTab() {
     return () => clearInterval(t);
   }, [load]);
 
-  const upcoming = (data?.list ?? []).filter((m) => m.at > now);
-  const next = upcoming[0];
-  const rest = upcoming.slice(1, 12);
+  const list = (data?.list ?? []).filter((m) => m.at > now);
+  const next = list[0];
+  const rest = list.slice(1, 12);
 
   return (
-    <ScrollView
-      style={s.screen}
-      contentContainerStyle={s.content}
-      refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={C.teal} />}
-    >
-      {next ? (
-        <View style={s.hero}>
-          <Text style={s.eyebrow}>
-            NEXT MINYAN{data?.tomorrow ? " · TOMORROW" : ""}
-          </Text>
-          <Text style={s.heroTime}>{next.time}</Text>
-          <Text style={s.heroShul}>{next.shul}</Text>
-          <Text style={s.heroSub}>
-            <Text style={{ color: next.color }}>{next.type}</Text>
-            {next.detail ? `  ·  ${next.detail}` : ""}  ·  {until(next.at, now)}
-          </Text>
-        </View>
-      ) : (
-        <View style={s.hero}>
-          <Text style={s.heroShul}>{data ? "No minyanim found." : "Loading..."}</Text>
-          {data && !data.fresh ? (
-            <Text style={s.heroSub}>Can't reach gnzmanim.com. Pull down to retry.</Text>
-          ) : null}
-        </View>
-      )}
+    <View style={s.screen}>
+      <Masthead title="Minyan" sub="Live from gnzmanim.com" />
+      <ScrollView
+        contentContainerStyle={s.content}
+        refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={C.teal} />}
+      >
+        {next ? (
+          <RoofCard>
+            <Text style={s.eyebrow}>NEXT MINYAN{data?.tomorrow ? " · TOMORROW" : ""}</Text>
+            <Text style={s.heroTime}>
+              {next.time.split(" ")[0]}
+              <Text style={s.heroAmpm}> {next.time.split(" ")[1]}</Text>
+            </Text>
+            <Text style={s.heroShul}>{next.shul}</Text>
+            <Text style={s.heroSub}>
+              {next.type}
+              {next.detail ? ` · ${next.detail}` : ""}
+            </Text>
+            <View style={s.until}>
+              <Text style={s.untilText}>{until(next.at, now)}</Text>
+            </View>
+          </RoofCard>
+        ) : (
+          <Text style={s.empty}>{data ? "No minyanim found. Pull down to try again." : "Loading..."}</Text>
+        )}
 
-      {rest.length ? (
-        <>
-          <Text style={s.section}>LATER</Text>
+        {rest.length ? (
           <View style={s.list}>
             {rest.map((m, i) => (
-              <Row key={`${m.at}-${m.shul}-${i}`} m={m} now={now} last={i === rest.length - 1} />
+              <View key={`${m.at}-${m.shul}-${i}`} style={s.row}>
+                <Text style={s.time}>
+                  {m.time.split(" ")[0]}
+                  <Text style={s.ampm}> {m.time.split(" ")[1]}</Text>
+                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.shul}>{m.shul}</Text>
+                  <Text style={s.sub}>
+                    {m.type}
+                    {m.detail ? ` · ${m.detail}` : ""}
+                  </Text>
+                </View>
+                <Text style={s.when}>{until(m.at, now)}</Text>
+              </View>
             ))}
           </View>
-        </>
-      ) : null}
+        ) : null}
 
-      {data && !data.fresh && next ? (
-        <Text style={s.note}>Showing the last saved times; gnzmanim.com could not be reached.</Text>
-      ) : null}
-      <Pressable onPress={() => Linking.openURL("https://www.gnzmanim.com/")}>
-        <Text style={s.link}>Times from gnzmanim.com. Open the full schedule</Text>
-      </Pressable>
-    </ScrollView>
+        {data && !data.fresh && list.length ? (
+          <Text style={s.note}>Showing the last saved times. gnzmanim.com could not be reached.</Text>
+        ) : null}
+        <Pressable onPress={() => Linking.openURL("https://www.gnzmanim.com/")}>
+          <Text style={s.link}>Open the full schedule at gnzmanim.com</Text>
+        </Pressable>
+      </ScrollView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  content: { padding: 16, paddingBottom: 40 },
-  hero: { backgroundColor: C.card, borderRadius: 18, padding: 22, alignItems: "center" },
-  eyebrow: { color: C.deep, fontSize: 12, fontWeight: "800", letterSpacing: 1 },
-  heroTime: { color: C.teal, fontSize: 56, fontWeight: "800", marginTop: 6 },
-  heroShul: { color: C.ink, fontSize: 22, fontWeight: "700", textAlign: "center", marginTop: 4 },
-  heroSub: { color: C.sub, fontSize: 14, marginTop: 6, textAlign: "center" },
-  section: { color: C.sub, fontSize: 12, fontWeight: "800", letterSpacing: 1, marginTop: 24, marginBottom: 8, marginLeft: 4 },
-  list: { backgroundColor: C.card, borderRadius: 14 },
-  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 13, gap: 12 },
-  rule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.rule },
-  shul: { color: C.ink, fontSize: 16, fontWeight: "600" },
-  sub: { color: C.sub, fontSize: 13, marginTop: 2 },
-  time: { color: C.teal, fontSize: 18, fontWeight: "700" },
-  note: { color: C.sub, fontSize: 12, marginTop: 16, textAlign: "center" },
-  link: { color: C.deep, fontSize: 13, marginTop: 18, textAlign: "center" },
+  content: { padding: 16, paddingBottom: 130 },
+  eyebrow: { fontFamily: F.bold, fontSize: 12, letterSpacing: 1.6, color: "#2A6670" },
+  heroTime: { fontFamily: F.wideX, fontSize: 60, letterSpacing: -3, color: "#000", marginTop: 8 },
+  heroAmpm: { fontFamily: F.black, fontSize: 22, letterSpacing: 0, color: "#2A6670" },
+  ampm: { fontFamily: F.bold, fontSize: 11, letterSpacing: 0, color: C.sub },
+  heroShul: { fontFamily: F.black, fontSize: 26, letterSpacing: -0.5, color: "#000", textAlign: "center", marginTop: 4 },
+  heroSub: { fontFamily: F.semi, fontSize: 15, color: "#2A6670", marginTop: 2 },
+  until: { backgroundColor: "#000", borderRadius: R.pill, paddingHorizontal: 16, paddingVertical: 7, marginTop: 16 },
+  untilText: { fontFamily: F.bold, fontSize: 14, color: C.teal },
+  list: { marginTop: 18, gap: 8 },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: C.card, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 14 },
+  time: { width: 92, fontFamily: F.wide, fontSize: 16, letterSpacing: -0.8, color: C.teal },
+  shul: { fontFamily: F.semi, fontSize: 16, color: C.ink },
+  sub: { fontFamily: F.reg, fontSize: 12, color: C.sub, marginTop: 1 },
+  when: { fontFamily: F.semi, fontSize: 12, color: C.sub },
+  empty: { fontFamily: F.reg, color: C.sub, textAlign: "center", marginTop: 40, fontSize: 15 },
+  note: { fontFamily: F.reg, fontSize: 12, color: C.sub, textAlign: "center", marginTop: 16 },
+  link: { fontFamily: F.semi, fontSize: 13, color: C.deep, textAlign: "center", marginTop: 18 },
 });

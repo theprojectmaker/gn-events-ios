@@ -38,7 +38,8 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-font"
     ],
     "owner": "solomonsasson"
   }
