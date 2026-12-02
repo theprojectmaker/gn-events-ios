@@ -5,10 +5,12 @@ export function Segments({
   options,
   value,
   onChange,
+  hebrew,
 }: {
   options: string[];
   value: string;
   onChange: (v: string) => void;
+  hebrew?: boolean;
 }) {
   return (
     <View style={s.row}>
@@ -20,7 +22,7 @@ export function Segments({
           accessibilityRole="button"
           accessibilityState={{ selected: value === o }}
         >
-          <Text style={[s.text, value === o && s.textOn]} numberOfLines={1}>
+          <Text style={[s.text, hebrew && s.heText, value === o && s.textOn]} numberOfLines={1}>
             {o}
           </Text>
         </Pressable>
@@ -34,5 +36,6 @@ const s = StyleSheet.create({
   seg: { paddingHorizontal: 15, paddingVertical: 9, borderRadius: R.pill, backgroundColor: C.card },
   on: { backgroundColor: C.teal },
   text: { fontFamily: F.bold, fontSize: 14, color: C.sub },
+  heText: { fontFamily: F.he, fontSize: 18 },
   textOn: { color: "#000" },
 });

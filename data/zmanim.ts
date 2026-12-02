@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { isoDay, minyanimOn, upcomingFromSnapshot } from "./schedule";
 
 export type Minyan = {
   type: string; // Shacharit | Mincha | Arvit
@@ -10,7 +11,7 @@ export type Minyan = {
 };
 
 const URL = "https://www.gnzmanim.com/";
-const CACHE = "gnevents.minyanim.v1";
+const CACHE = "gnevents.minyanim.v2";
 
 const text = (s: string) =>
   s
@@ -49,29 +50,65 @@ async function page(path: string) {
   return parseMinyanim(await r.text());
 }
 
-export type Loaded = { list: Minyan[]; fresh: boolean; tomorrow: boolean };
+export type Kind = "shacharit" | "mincha" | "arvit";
 
-// Home page = what is left today. After the last Arvit it is empty, so fall back to the Shacharit
-// page (today's schedule) moved forward a day: the times can drift by a minute or two.
-export async function loadMinyanim(): Promise<Loaded> {
+// A row can belong to two lists ("Mincha/Arvit" is both).
+export function kindsOf(m: Minyan): Kind[] {
+  const t = m.type.toLowerCase();
+  const k: Kind[] = [];
+  if (/shachar/.test(t)) k.push("shacharit");
+  if (/mincha/.test(t)) k.push("mincha");
+  if (/arvit|maariv|maarev/.test(t)) k.push("arvit");
+  return k.length ? k : ["shacharit"];
+}
+
+export type Day = { list: Minyan[]; fresh: boolean; tomorrow: boolean };
+
+const DAY = 86400000;
+
+function dedupe(list: Minyan[]) {
+  const seen = new Set<string>();
+  return list.filter((m) => {
+    const k = [m.at, m.shul, m.detail, m.type].join("|");
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+// Every minyan for the day, from the site's own Shacharit, Mincha and Arvit pages. Once the last
+// minyan of the day has passed this switches to tomorrow: the bundled day if the site published
+// it, otherwise today's times moved forward a day (they can drift by a minute or two).
+export async function loadDay(): Promise<Day> {
+  const now = Date.now();
   try {
-    const now = Date.now();
-    let list = (await page("")).filter((m) => m.at > now);
-    let tomorrow = false;
-    if (!list.length) {
-      list = (await page("shacharit")).map((m) => {
-        let at = m.at;
-        while (at <= now) at += 86400000;
-        return { ...m, at };
-      });
-      list.sort((a, b) => a.at - b.at);
-      tomorrow = true;
+    const [a, b, c] = await Promise.all([page("shacharit"), page("mincha"), page("arvit")]);
+    const today = dedupe([...a, ...b, ...c]).sort((x, y) => x.at - y.at);
+    if (!today.length) throw new Error("empty");
+    let day: Day = { list: today, fresh: true, tomorrow: false };
+    if (!today.some((m) => m.at > now)) {
+      const tm = isoDay(new Date(now + DAY));
+      const bundled = minyanimOn(tm);
+      day = {
+        list: bundled && bundled.length ? bundled : today.map((m) => ({ ...m, at: m.at + DAY })),
+        fresh: true,
+        tomorrow: true,
+      };
     }
-    await AsyncStorage.setItem(CACHE, JSON.stringify({ list, tomorrow }));
-    return { list, fresh: true, tomorrow };
+    await AsyncStorage.setItem(CACHE, JSON.stringify({ day, saved: isoDay(new Date(now)) }));
+    return day;
   } catch {
     const cached = await AsyncStorage.getItem(CACHE);
-    const c = cached ? JSON.parse(cached) : { list: [], tomorrow: false };
-    return { list: c.list.filter((m: Minyan) => m.at > Date.now()), fresh: false, tomorrow: c.tomorrow };
+    if (cached) {
+      const c = JSON.parse(cached) as { day: Day; saved: string };
+      if (c.day.list.some((m) => m.at > Date.now())) return { ...c.day, fresh: false };
+    }
+    // No usable saved copy: the week bundled with the app.
+    const today = minyanimOn(isoDay(new Date()));
+    if (today && today.some((m) => m.at > Date.now())) return { list: today, fresh: false, tomorrow: false };
+    const next = upcomingFromSnapshot();
+    const tomorrow = next.length > 0 && isoDay(new Date(next[0].at)) !== isoDay(new Date());
+    const day = next.length ? isoDay(new Date(next[0].at)) : null;
+    return { list: day ? (minyanimOn(day) ?? next) : [], fresh: false, tomorrow };
   }
 }

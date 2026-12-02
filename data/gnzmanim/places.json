@@ -1,0 +1,160 @@
+[
+ {
+  "slug": "98-cuttermill-road-room-129",
+  "name": "98 Cuttermill Road Room 129",
+  "address": "98 Cutter Mill Rd, Great Neck, NY 11021",
+  "website": null
+ },
+ {
+  "slug": "ahavat-shalom",
+  "name": "Ahavat Shalom",
+  "address": "130 Cutter Mill Rd, Great Neck, NY 11021",
+  "website": "https://ahavatshalomsynagogue.org/",
+  "lat": 40.78287,
+  "lng": -73.73367
+ },
+ {
+  "slug": "bet-eliyahu-congregation-of-great-neck",
+  "name": "Bet Eliyahu Congregation of Great Neck",
+  "address": "209 Middle Neck Rd, Great Neck, NY 11021",
+  "website": null,
+  "lat": 40.79506,
+  "lng": -73.73394
+ },
+ {
+  "slug": "chabad-of-great-neck",
+  "name": "Chabad of Great Neck",
+  "address": "400 E Shore Rd, Great Neck, NY 11024",
+  "website": "https://www.chabadgn.com/",
+  "lat": 40.80771,
+  "lng": -73.72007
+ },
+ {
+  "slug": "cherry-lane-minyan",
+  "name": "Cherry Lane Minyan",
+  "address": "16 Cherry Ln, Kings Point, NY 11024",
+  "website": null,
+  "lat": 40.81972,
+  "lng": -73.74431
+ },
+ {
+  "slug": "congregation-ohel-menachem",
+  "name": "Congregation Ohel Menachem",
+  "address": "778 Middle Neck Rd, Great Neck, NY 11024",
+  "website": null,
+  "lat": 40.80824,
+  "lng": -73.73558
+ },
+ {
+  "slug": "dunkin-donuts-minyan",
+  "name": "Dunkin Donuts Minyan",
+  "address": "35 N Station Plaza, Great Neck, NY 11021",
+  "website": null,
+  "lat": 40.7876,
+  "lng": -73.72639
+ },
+ {
+  "slug": "everfresh",
+  "name": "Everfresh",
+  "address": "533 Middle Neck Rd, Great Neck, NY 11023",
+  "website": null,
+  "lat": 40.80098,
+  "lng": -73.73488
+ },
+ {
+  "slug": "great-neck-synagogue",
+  "name": "Great Neck Synagogue",
+  "address": "26 Old Mill Rd, Great Neck, NY 11023",
+  "website": "https://www.gns.org/jewish-life/davening-times/",
+  "lat": 40.79698,
+  "lng": -73.73843
+ },
+ {
+  "slug": "kol-yisrael-ahim-congregation",
+  "name": "Kol Yisrael Ahim Congregation",
+  "address": "429 Middle Neck Rd, Great Neck, NY 11023",
+  "website": null,
+  "lat": 40.79775,
+  "lng": -73.73472
+ },
+ {
+  "slug": "kollel-ohr-haemet",
+  "name": "Kollel Ohr Haemet",
+  "address": "112 Steamboat Rd, Great Neck, NY 11024",
+  "website": "https://greatneckkollel.org/",
+  "lat": 40.80807,
+  "lng": -73.74656
+ },
+ {
+  "slug": "ohr-esther",
+  "name": "Ohr Esther",
+  "address": "130 Steamboat Rd, Great Neck, NY 11024",
+  "website": null,
+  "lat": 40.80814,
+  "lng": -73.74816
+ },
+ {
+  "slug": "saddle-rock-minyan",
+  "name": "Saddle Rock Minyan",
+  "address": "10 Keats Ln, Great Neck, NY 11023",
+  "website": null,
+  "lat": 40.79156,
+  "lng": -73.74969
+ },
+ {
+  "slug": "shaare-rachamim",
+  "name": "Shaare Rachamim",
+  "address": "695 Middle Neck Rd, Great Neck, NY 11023",
+  "website": null,
+  "lat": 40.8056,
+  "lng": -73.73516
+ },
+ {
+  "slug": "shaare-shalom",
+  "name": "Shaare Shalom",
+  "address": "54 Steamboat Rd, Great Neck, NY 11024",
+  "website": null,
+  "lat": 40.80828,
+  "lng": -73.74108
+ },
+ {
+  "slug": "shaare-yashar",
+  "name": "Shaare Yashar",
+  "address": "813 Middle Neck Rd, Great Neck, NY 11024",
+  "website": null,
+  "lat": 40.80927,
+  "lng": -73.73578
+ },
+ {
+  "slug": "shaare-zion-of-great-neck",
+  "name": "Shaare Zion of Great Neck",
+  "address": "225 Middle Neck Rd, Great Neck, NY 11021",
+  "website": "https://www.szgn.org/",
+  "lat": 40.79614,
+  "lng": -73.7342
+ },
+ {
+  "slug": "torah-ohr",
+  "name": "Torah Ohr",
+  "address": "575 Middle Neck Rd, Great Neck, NY 11023",
+  "website": "https://www.torahohr.com",
+  "lat": 40.80198,
+  "lng": -73.73569
+ },
+ {
+  "slug": "town-minyan",
+  "name": "Town Minyan",
+  "address": "33 Great Neck Rd, Great Neck, NY 11021",
+  "website": null,
+  "lat": 40.78648,
+  "lng": -73.72725
+ },
+ {
+  "slug": "young-israel",
+  "name": "Young Israel",
+  "address": "236 Middle Neck Rd, Great Neck, NY 11021",
+  "website": "https://www.yign.org",
+  "lat": 40.79602,
+  "lng": -73.73434
+ }
+]

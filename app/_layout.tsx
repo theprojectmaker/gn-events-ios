@@ -4,10 +4,12 @@ import { useFonts } from "expo-font";
 import { Outfit_500Medium, Outfit_600SemiBold, Outfit_700Bold, Outfit_800ExtraBold } from "@expo-google-fonts/outfit";
 import { Unbounded_700Bold, Unbounded_800ExtraBold } from "@expo-google-fonts/unbounded";
 import { FrankRuhlLibre_500Medium, FrankRuhlLibre_700Bold } from "@expo-google-fonts/frank-ruhl-libre";
+import { useOtaUpdate } from "../data/ota";
 import { StoreProvider } from "../data/store";
 import { C, F } from "../theme";
 
 export default function RootLayout() {
+  useOtaUpdate();
   const [loaded] = useFonts({
     Outfit_500Medium,
     Outfit_600SemiBold,

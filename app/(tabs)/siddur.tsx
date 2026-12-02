@@ -1,75 +1,125 @@
-import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Animated, AppState, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookPart, BookReader } from "../../components/BookReader";
 import { Masthead } from "../../components/Masthead";
 import { Segments } from "../../components/Segments";
+import { chanukahCandlesNow, currentPrayer, hallelToday } from "../../data/prayer";
 import { HE_SERVICE, NUSACHOT, book, savePlace, setSiddur, useSiddur } from "../../data/siddur";
-import { C, F } from "../../theme";
+import { C, F, R } from "../../theme";
 
-// One siddur per nusach: a contents page, then every service in order. Flip through it.
+const HANDLE = 52;
+const ROW = 56;
+
+// The prayer for right now is the book. Everything else is in a panel at the bottom.
 export default function Siddur() {
-  const { nusach, size, place } = useSiddur();
+  const { nusach, size, place, loaded } = useSiddur();
   const insets = useSafeAreaInsets();
-  const [jump, setJump] = useState<{ part: number; n: number }>();
+  const [now, setNow] = useState(() => new Date());
+  const [picked, setPicked] = useState<string>();
+  const [open, setOpen] = useState(false);
+  const stamp = useRef(Date.now());
 
-  const { parts, starts, services } = useMemo(() => {
-    const services = book(nusach).services;
-    const parts: BookPart[] = [];
-    const starts: Record<string, number> = {};
-    for (const sv of services) {
-      starts[sv.id] = parts.length;
-      parts.push({ t: sv.label, ht: HE_SERVICE[sv.id] ?? sv.label, hs: "", es: "", lines: [], big: true });
-      parts.push(...sv.parts);
-    }
-    return { parts, starts, services };
-  }, [nusach]);
+  // Coming back to the app much later: go to the prayer for that time.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active" && Date.now() - stamp.current > 30 * 60000) {
+        stamp.current = Date.now();
+        setNow(new Date());
+        setPicked(undefined);
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
-  const contents = (
-    <ScrollView contentContainerStyle={s.contents} showsVerticalScrollIndicator={false}>
-      {services.map((x, i) => (
-        <Pressable key={x.id} style={[s.row, i < services.length - 1 && s.rule]} onPress={() => setJump({ part: starts[x.id], n: Date.now() })}>
-          <Text style={s.chev}>‹</Text>
-          <Text style={s.he}>{HE_SERVICE[x.id] ?? x.label}</Text>
-        </Pressable>
-      ))}
-    </ScrollView>
+  const current = currentPrayer(now);
+  const services = book(nusach).services;
+  const sv = services.find((x) => x.id === (picked ?? current)) ?? services[0];
+
+  const parts = useMemo<BookPart[]>(
+    () => [{ t: sv.label, ht: HE_SERVICE[sv.id] ?? sv.label, hs: "", es: "", lines: [], big: true }, ...sv.parts],
+    [nusach, sv.id],
   );
 
+  // What can be prayed now besides the book: the other times of day, blessings, and holiday prayers.
+  const others = services.filter((x) => {
+    if (x.id === sv.id) return false;
+    if (x.id === "hallel") return hallelToday(now);
+    if (x.id === "chanukah") return chanukahCandlesNow(now);
+    if (x.id === "bedtime") return current === "arvit";
+    return true;
+  });
+
+  const panelH = HANDLE + others.length * ROW + 10;
+  const h = useRef(new Animated.Value(HANDLE)).current;
+  const toggle = (to: boolean) => {
+    setOpen(to);
+    Animated.timing(h, { toValue: to ? panelH : HANDLE, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  };
+
   // leave room for the floating tab bar so it never covers the page
-  const barSpace = Math.max(insets.bottom, 12) + 8 + 62 + 12;
+  const barSpace = Math.max(insets.bottom, 12) + 8 + 68 + 12;
   return (
     <View style={s.screen}>
-      <Masthead title="Siddur" sub="Prayer book" />
+      <Masthead hebrew title="סידור" sub={`${HE_SERVICE[sv.id] ?? sv.label}${sv.id === current ? " · עכשיו" : ""}`} />
       <View style={s.nusach}>
         <Segments
-          options={NUSACHOT.map((n) => n.en)}
-          value={NUSACHOT.find((n) => n.id === nusach)!.en}
-          onChange={(l) => setSiddur({ nusach: NUSACHOT.find((n) => n.en === l)!.id })}
+          hebrew
+          options={NUSACHOT.map((n) => n.label)}
+          value={NUSACHOT.find((n) => n.id === nusach)!.label}
+          onChange={(l) => setSiddur({ nusach: NUSACHOT.find((n) => n.label === l)!.id })}
         />
       </View>
-      <View style={[s.book, { marginBottom: barSpace }]}>
-        <BookReader
-          key={nusach}
+      <View style={[s.book, { marginBottom: barSpace + HANDLE + 10 }]}>
+        {loaded ? <BookReader
+          key={`${nusach}.${sv.id}`}
           parts={parts}
-          startPart={place[`${nusach}.book`] ?? 0}
+          cacheKey={`${nusach}.${sv.id}`}
+          startItem={place[`${nusach}.${sv.id}`] ?? 0}
           size={size}
-          contents={contents}
-          onPart={(i) => savePlace(`${nusach}.book`, i)}
-          jumpTo={jump}
-        />
+          onItem={(i) => savePlace(`${nusach}.${sv.id}`, i)}
+        /> : null}
       </View>
+
+      <Animated.View style={[s.panel, { bottom: barSpace, height: h }]}>
+        <Pressable style={s.handle} onPress={() => toggle(!open)} accessibilityRole="button" accessibilityLabel="Other prayers">
+          <View style={s.grab} />
+          <Text style={s.handleText}>{open ? "סגור" : "תפילות נוספות"}</Text>
+        </Pressable>
+        {others.map((x) => (
+          <Pressable
+            key={x.id}
+            style={s.row}
+            onPress={() => {
+              setPicked(x.id);
+              toggle(false);
+            }}
+          >
+            {x.id === current ? (
+              <View style={s.now}>
+                <Text style={s.nowText}>עכשיו</Text>
+              </View>
+            ) : (
+              <View />
+            )}
+            <Text style={s.he}>{HE_SERVICE[x.id] ?? x.label}</Text>
+          </Pressable>
+        ))}
+      </Animated.View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  nusach: { paddingHorizontal: 16, paddingBottom: 12 },
+  nusach: { paddingHorizontal: 16, paddingBottom: 12, alignItems: "flex-end" },
   book: { flex: 1, marginHorizontal: 16 },
-  contents: { paddingHorizontal: 22, paddingBottom: 20 },
-  row: { flexDirection: "row", alignItems: "center", paddingVertical: 17 },
-  rule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
-  he: { flex: 1, textAlign: "right", fontFamily: F.he, fontSize: 28, color: C.ink },
-  chev: { fontFamily: F.reg, fontSize: 26, color: C.sub, marginRight: 12 },
+  panel: { position: "absolute", left: 16, right: 16, backgroundColor: C.card, borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: C.line },
+  handle: { height: HANDLE, alignItems: "center", justifyContent: "center" },
+  grab: { width: 38, height: 4, borderRadius: 2, backgroundColor: C.line, marginBottom: 6 },
+  handleText: { fontFamily: F.he, fontSize: 18, color: C.sub },
+  row: { height: ROW, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  he: { fontFamily: F.he, fontSize: 24, color: C.ink },
+  now: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 3 },
+  nowText: { fontFamily: F.he, fontSize: 14, color: "#000" },
 });

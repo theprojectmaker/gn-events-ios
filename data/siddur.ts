@@ -35,6 +35,7 @@ export interface SiddurPrefs { nusach: Nusach; size: number; service?: string; p
 const KEY = "gnevents.siddur";
 let state: SiddurPrefs = { nusach: "ashkenaz", size: 24, place: {} };
 const subs = new Set<(s: SiddurPrefs) => void>();
+let loaded = false;
 const loading = AsyncStorage.getItem(KEY)
   .then((v) => {
     if (v) {
@@ -42,7 +43,10 @@ const loading = AsyncStorage.getItem(KEY)
       subs.forEach((f) => f(state));
     }
   })
-  .catch(() => {});
+  .catch(() => {})
+  .then(() => {
+    loaded = true;
+  });
 
 export function setSiddur(patch: Partial<SiddurPrefs>) {
   state = { ...state, ...patch };
@@ -54,14 +58,17 @@ export function setSiddur(patch: Partial<SiddurPrefs>) {
 export const savePlace = (key: string, part: number) =>
   loading.then(() => setSiddur({ place: { ...state.place, [key]: part } }));
 
+// `loaded` turns true once the saved place has been read, so a book never opens before it knows where you were.
 export function useSiddur() {
   const [s, set] = useState(state);
+  const [ready, setReady] = useState(loaded);
   useEffect(() => {
     set(state);
     subs.add(set);
+    if (!loaded) loading.then(() => setReady(true));
     return () => {
       subs.delete(set);
     };
   }, []);
-  return s;
+  return { ...s, loaded: ready };
 }

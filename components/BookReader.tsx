@@ -1,11 +1,13 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { Part } from "../data/siddur";
 import { BOOK as K, F } from "../theme";
 
 const CHUNK = 80;
 const PAD_X = 30;
+const NATIVE = Platform.OS !== "web";
 
 export type BookPart = Part & { big?: boolean };
 
@@ -107,46 +109,25 @@ function Row({ item, size }: { item: Item; size: number }) {
 
 type Dim = { w: number; h: number; top: number; bottom: number };
 
-function Face({
-  page,
-  items,
-  size,
-  number,
-  dim,
-  contents,
-}: {
-  page?: Page;
-  items: Item[];
-  size: number;
-  number: number;
-  dim: Dim;
-  contents?: ReactNode;
-}) {
-  const { w, h, top, bottom } = dim;
+function Face({ page, items, size, number, dim }: { page?: Page; items: Item[]; size: number; number: number; dim: Dim }) {
+  const { w, h, top } = dim;
   return (
     <View style={{ width: w, height: h, backgroundColor: K.paper, overflow: "hidden" }}>
-      {contents ? (
-        <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom }}>{contents}</View>
-      ) : (
-        <>
-          <View style={{ paddingHorizontal: PAD_X, paddingTop: top }}>
-            {page?.idx.map((i) => <Row key={i} item={items[i]} size={size} />)}
-          </View>
-          <Text style={[s.number, { bottom: 14 }]}>{heNum(number)}</Text>
-          <Text style={s.toc}>תוכן</Text>
-        </>
-      )}
+      <View style={{ paddingHorizontal: PAD_X, paddingTop: top }}>
+        {page?.idx.map((i) => <Row key={i} item={items[i]} size={size} />)}
+      </View>
+      <Text style={s.number}>{heNum(number)}</Text>
     </View>
   );
 }
 
 // ---- the page turn ----
 // The leaf is cut into thin strips. A bend travels from the free edge (left) toward the spine
-// (right): strips behind it are folded back over the page, strips ahead are still flat. Each frame
-// the strips are laid out end to end along that bent line, squashed by how far they have turned,
-// scaled a little for height above the page, and shaded like a cylinder. Only flat 2D pieces are drawn.
-const STRIPS = 28;
-const SAMPLES = 72;
+// (right): strips behind it are folded back over the page, strips ahead are still flat. Each
+// strip's position, squash, lift and shade are laid out ahead of time for every point of the turn,
+// so the animation only slides one number and runs entirely on the native side.
+const STRIPS = 22;
+const SAMPLES = 80;
 const BEND = 0.6;
 const EYE = 1500;
 
@@ -201,21 +182,9 @@ type TurnAnim = {
   shade: Animated.AnimatedInterpolation<number>;
 }[];
 
-function Curl({
-  p,
-  dir,
-  W,
-  H,
-  face,
-}: {
-  p: Animated.Value;
-  dir: "fwd" | "back";
-  W: number;
-  H: number;
-  face: () => ReactNode;
-}) {
+function Curl({ p, dir, W, H, face }: { p: Animated.Value; dir: "fwd" | "back"; W: number; H: number; face: () => ReactNode }) {
   const sw = W / STRIPS;
-  const { anim, foldLeft, foldOpacity, tilt } = useMemo(() => {
+  const { anim, foldX, foldOpacity, tilt } = useMemo(() => {
     const turn = buildTurn(dir, W);
     const inputRange = Array.from({ length: SAMPLES + 1 }, (_, i) => i / SAMPLES);
     const ip = (out: number[]) => p.interpolate({ inputRange, outputRange: out });
@@ -229,7 +198,7 @@ function Curl({
     }));
     return {
       anim,
-      foldLeft: ip(turn.foldX.map((x) => x - 70)),
+      foldX: ip(turn.foldX.map((x) => x - 70)),
       foldOpacity: ip(turn.lift.map((z) => Math.min(1, z / 40) * 0.9)),
       tilt: p.interpolate({ inputRange, outputRange: turn.tilt.map((d) => d.toFixed(2) + "deg") }),
     };
@@ -237,7 +206,7 @@ function Curl({
 
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ translateX: W }, { rotate: tilt }, { translateX: -W }] }]}>
-      <Animated.View style={{ position: "absolute", top: 0, width: 70, height: H, left: foldLeft, opacity: foldOpacity }}>
+      <Animated.View style={{ position: "absolute", top: 0, left: 0, width: 70, height: H, opacity: foldOpacity, transform: [{ translateX: foldX }] }}>
         <Svg width={70} height={H}>
           <Defs>
             <LinearGradient id="cast" x1="0" y1="0" x2="1" y2="0">
@@ -257,13 +226,7 @@ function Curl({
             left: 0,
             width: sw + 1.5,
             height: H,
-            transform: [
-              { translateX: a.x },
-              { translateX: sw / 2 },
-              { scaleX: a.sx },
-              { translateX: -sw / 2 },
-              { scaleY: a.sy },
-            ],
+            transform: [{ translateX: a.x }, { translateX: sw / 2 }, { scaleX: a.sx }, { translateX: -sw / 2 }, { scaleY: a.sy }],
           }}
         >
           <Animated.View style={[s.clip, { opacity: a.front }]}>
@@ -279,21 +242,43 @@ function Curl({
   );
 }
 
-// The book: page 0 is the contents page, then the pages of one service, full screen.
+// An arrow that slides across the page in the direction you swipe to turn it.
+function SwipeHint() {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(t, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.cubic), useNativeDriver: NATIVE }),
+        Animated.delay(500),
+        Animated.timing(t, { toValue: 0, duration: 0, useNativeDriver: NATIVE }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [t]);
+  const x = t.interpolate({ inputRange: [0, 1], outputRange: [-70, 70] });
+  const o = t.interpolate({ inputRange: [0, 0.15, 0.8, 1], outputRange: [0, 1, 1, 0] });
+  return (
+    <View pointerEvents="none" style={s.hint}>
+      <Animated.Text style={[s.hintArrow, { opacity: o, transform: [{ translateX: x }] }]}>→</Animated.Text>
+      <Text style={s.hintText}>החליקו ימינה להפוך דף</Text>
+    </View>
+  );
+}
+
+// One service as a book, full width. Remembers the exact page, and measures each page off screen.
 export function BookReader({
   parts,
-  startPart,
+  cacheKey,
+  startItem,
   size,
-  contents,
-  onPart,
-  jumpTo,
+  onItem,
 }: {
   parts: BookPart[];
-  startPart: number;
+  cacheKey: string;
+  startItem: number;
   size: number;
-  contents: ReactNode;
-  onPart: (part: number) => void;
-  jumpTo?: { part: number; n: number };
+  onItem: (item: number) => void;
 }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const onBox = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
@@ -304,20 +289,38 @@ export function BookReader({
   const items = useMemo(() => buildItems(parts), [parts]);
   const [heights, setHeights] = useState<number[]>([]);
   const [cur, setCur] = useState(0);
-  const target = useRef(startPart);
-  const jumped = useRef(false);
+  const [placed, setPlaced] = useState(false);
+  const target = useRef(startItem);
   const ready = box.w > 0 && H > 100;
 
+  // New text size or page size: forget the measurements, but come back to the same place.
   const sig = `${size}|${Math.round(textW)}|${Math.round(H)}|${items.length}`;
+  const storeKey = `gnevents.h.${cacheKey}.${sig}`;
   useEffect(() => {
+    if (!ready) return;
     setHeights([]);
-    jumped.current = target.current <= 0;
-  }, [sig]);
+    setPlaced(false);
+    let live = true;
+    AsyncStorage.getItem(storeKey)
+      .then((v) => {
+        if (!live || !v) return;
+        const h = JSON.parse(v) as number[];
+        if (h.length === items.length) setHeights(h);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [sig, ready]);
 
   const complete = heights.length === items.length;
-  const text = useMemo(() => (ready && items.length ? pack(items, heights, H, complete) : []), [ready, items, heights, H, complete]);
-  // page 0 = contents; text pages follow
-  const count = 1 + text.length;
+  const text = useMemo(() => (ready ? pack(items, heights, H, complete) : []), [ready, items, heights, H, complete]);
+  const count = text.length;
+
+  // measured pages are saved, so the next time the book opens at once
+  useEffect(() => {
+    if (complete && ready) AsyncStorage.setItem(storeKey, JSON.stringify(heights)).catch(() => {});
+  }, [complete, ready]);
 
   // Measure the next chunk off screen; the book is usable as soon as the first pages exist.
   const start = heights.length;
@@ -329,7 +332,7 @@ export function BookReader({
   useEffect(() => {
     buf.current = [];
   }, [chunkKey]);
-  const onItem = (key: string, i: number, hh: number) => {
+  const onChunkItem = (key: string, i: number, hh: number) => {
     if (key !== keyRef.current) return;
     buf.current[i] = hh;
     let n = 0;
@@ -341,44 +344,49 @@ export function BookReader({
     }
   };
 
-  const [tick, setTick] = useState(0);
+  // Open on the page that was being read; the page is not shown until it is found.
   useEffect(() => {
-    if (!jumpTo) return;
-    target.current = jumpTo.part;
-    jumped.current = false;
-    setTick((t) => t + 1);
-  }, [jumpTo?.n]);
-
-  // Open on the section that was being read, or the one picked from the contents.
-  useEffect(() => {
-    if (jumped.current || !text.length) return;
-    const ti = items.findIndex((it) => it.k === "title" && it.part === target.current);
-    const pi = ti < 0 ? 0 : text.findIndex((p) => p.idx.includes(ti));
-    if (pi >= 0) {
-      jumped.current = true;
-      setCur(pi + 1);
+    if (placed || !count) return;
+    const want = target.current;
+    if (want <= 0) {
+      setCur(0);
+      setPlaced(true);
+      return;
     }
-  }, [text, items, tick]);
+    const pi = text.findIndex((pg) => pg.idx[pg.idx.length - 1] >= want);
+    if (pi >= 0 && (pi < count - 1 || complete)) {
+      setCur(pi);
+      setPlaced(true);
+    }
+  }, [text, placed, count, complete]);
 
   useEffect(() => {
-    const p = cur > 0 ? text[cur - 1] : undefined;
-    if (p && jumped.current) {
-      target.current = p.part;
-      onPart(p.part);
+    const pg = text[cur];
+    if (pg && placed) {
+      target.current = pg.idx[0];
+      onItem(pg.idx[0]);
     }
-  }, [cur, text]);
+  }, [cur, placed]);
 
   // ---- turning ----
   const p = useRef(new Animated.Value(0)).current;
   const pv = useRef(0);
-  useEffect(() => {
-    const id = p.addListener(({ value }) => (pv.current = value));
-    return () => p.removeListener(id);
-  }, [p]);
   const [flip, setFlip] = useState<null | "fwd" | "back">(null);
   const flipRef = useRef<null | "fwd" | "back">(null);
-  const live = useRef({ cur: 0, count: 1, w: 0 });
+  const live = useRef({ cur: 0, count: 0, w: 0 });
   live.current = { cur, count, w: box.w };
+  const [touched, setTouched] = useState(false);
+  const [hint, setHint] = useState(false);
+
+  // If the first page is left alone for 15 seconds, show how to turn it.
+  useEffect(() => {
+    if (!placed || touched || cur > 0) {
+      setHint(false);
+      return;
+    }
+    const t = setTimeout(() => setHint(true), 15000);
+    return () => clearTimeout(t);
+  }, [placed, touched, cur]);
 
   const canGo = (dir: "fwd" | "back") => (dir === "fwd" ? live.current.cur < live.current.count - 1 : live.current.cur > 0);
 
@@ -386,12 +394,13 @@ export function BookReader({
     (dir: "fwd" | "back", to: 0 | 1) => {
       Animated.timing(p, {
         toValue: to,
-        duration: to === 1 ? 850 : 260,
+        duration: to === 1 ? 700 : 240,
         easing: to === 1 ? Easing.inOut(Easing.cubic) : Easing.out(Easing.cubic),
-        useNativeDriver: false,
+        useNativeDriver: NATIVE,
       }).start(() => {
         if (to === 1) setCur((c) => c + (dir === "fwd" ? 1 : -1));
         p.setValue(0);
+        pv.current = 0;
         flipRef.current = null;
         setFlip(null);
       });
@@ -401,10 +410,12 @@ export function BookReader({
 
   const go = useCallback(
     (dir: "fwd" | "back") => {
+      setTouched(true);
       if (flipRef.current || !canGo(dir)) return;
       flipRef.current = dir;
       setFlip(dir);
       p.setValue(0);
+      pv.current = 0;
       settle(dir, 1);
     },
     [p, settle],
@@ -413,6 +424,7 @@ export function BookReader({
   const pan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2,
+      onPanResponderGrant: () => setTouched(true),
       onPanResponderMove: (_, g) => {
         const dir = g.dx > 0 ? "fwd" : "back";
         if (!canGo(dir)) return;
@@ -420,7 +432,9 @@ export function BookReader({
           flipRef.current = dir;
           setFlip(dir);
         }
-        p.setValue(Math.min(1, Math.abs(g.dx) / (live.current.w * 0.85)));
+        const v = Math.min(1, Math.abs(g.dx) / (live.current.w * 0.85));
+        pv.current = v;
+        p.setValue(v);
       },
       onPanResponderRelease: (_, g) => {
         const dir = flipRef.current;
@@ -434,33 +448,27 @@ export function BookReader({
     }),
   ).current;
 
-  const face = (index: number) =>
-    index === 0 ? (
-      <Face items={items} size={size} number={0} dim={dim} contents={contents} />
-    ) : (
-      <Face page={text[index - 1]} items={items} size={size} number={index} dim={dim} />
-    );
-
+  const face = (index: number) => <Face page={text[index]} items={items} size={size} number={index + 1} dim={dim} />;
   const base = flip === "fwd" ? cur + 1 : cur;
   const top = flip === "fwd" ? cur : flip === "back" ? cur - 1 : -1;
-  const curlFace = useCallback(() => face(top), [top, text, items, size, dim.w, dim.h, dim.top, dim.bottom, contents]);
+  const curlFace = useCallback(() => face(top), [top, text, items, size, dim.w, dim.h, dim.top, dim.bottom]);
 
   return (
     <View style={s.stage} onLayout={onBox} {...pan.panHandlers}>
-      {ready ? (
+      {ready && placed ? (
         <View style={{ width: box.w, height: box.h }}>
           {base >= 0 && base < count ? face(base) : null}
           {flip && top >= 0 && top < count ? <Curl p={p} dir={flip} W={box.w} H={box.h} face={curlFace} /> : null}
-          <Pressable style={[s.tap, { left: 0, width: cur === 0 ? "14%" : "30%" }]} onPress={() => go("fwd")} accessibilityLabel="Next page" />
-          <Pressable style={[s.tap, { right: 0, width: cur === 0 ? "14%" : "30%" }]} onPress={() => go("back")} accessibilityLabel="Previous page" />
-          {cur > 0 ? <Pressable style={s.tocTap} onPress={() => setCur(0)} accessibilityLabel="Contents" /> : null}
+          <Pressable style={[s.tap, { left: 0 }]} onPress={() => go("fwd")} accessibilityLabel="Next page" />
+          <Pressable style={[s.tap, { right: 0 }]} onPress={() => go("back")} accessibilityLabel="Previous page" />
+          {hint && !flip ? <SwipeHint /> : null}
         </View>
       ) : null}
 
       {ready && chunk.length ? (
         <View key={chunkKey} pointerEvents="none" style={[s.measure, { width: textW }]}>
           {chunk.map((it, i) => (
-            <View key={start + i} onLayout={(e) => onItem(chunkKey, i, e.nativeEvent.layout.height)}>
+            <View key={start + i} onLayout={(e) => onChunkItem(chunkKey, i, e.nativeEvent.layout.height)}>
               <Row item={it} size={size} />
             </View>
           ))}
@@ -472,12 +480,13 @@ export function BookReader({
 
 const s = StyleSheet.create({
   stage: { flex: 1, backgroundColor: K.paper, overflow: "hidden", borderRadius: 26 },
-  tap: { position: "absolute", top: 0, bottom: 0, width: "26%" },
+  tap: { position: "absolute", top: 0, bottom: 0, width: "30%" },
   clip: { ...StyleSheet.absoluteFill, overflow: "hidden" },
-  number: { position: "absolute", left: 0, right: 0, textAlign: "center", fontFamily: F.he, fontSize: 14, color: K.mute },
-  toc: { position: "absolute", left: 24, bottom: 14, fontFamily: F.he, fontSize: 14, color: K.mute },
-  tocTap: { position: "absolute", left: 0, bottom: 0, width: 90, height: 48 },
+  number: { position: "absolute", left: 0, right: 0, bottom: 14, textAlign: "center", fontFamily: F.he, fontSize: 14, color: K.mute },
   measure: { position: "absolute", top: 0, left: 0, opacity: 0 },
   title: { fontFamily: F.heBold, color: K.accent, textAlign: "center" },
   he: { fontFamily: F.he, color: K.ink, textAlign: "justify", writingDirection: "rtl" },
+  hint: { position: "absolute", left: 0, right: 0, bottom: 90, alignItems: "center" },
+  hintArrow: { fontFamily: F.bold, fontSize: 54, color: K.accent },
+  hintText: { fontFamily: F.he, fontSize: 18, color: K.mute, marginTop: 2 },
 });
