@@ -4,6 +4,7 @@ import { useFonts } from "expo-font";
 import { Outfit_500Medium, Outfit_600SemiBold, Outfit_700Bold, Outfit_800ExtraBold } from "@expo-google-fonts/outfit";
 import { Unbounded_700Bold, Unbounded_800ExtraBold } from "@expo-google-fonts/unbounded";
 import { NotoSerifHebrew_500Medium, NotoSerifHebrew_700Bold } from "@expo-google-fonts/noto-serif-hebrew";
+import { MishnahBanner } from "../components/MishnahBanner";
 import { useOtaUpdate } from "../data/ota";
 import { StoreProvider } from "../data/store";
 import { C, F } from "../theme";
@@ -37,6 +38,7 @@ export default function RootLayout() {
         <Stack.Screen name="post/[id]" options={{ title: "" }} />
         <Stack.Screen name="add" options={{ title: "Add a post", presentation: "modal" }} />
       </Stack>
+      <MishnahBanner />
     </StoreProvider>
   );
 }

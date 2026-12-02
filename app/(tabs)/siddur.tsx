@@ -1,7 +1,10 @@
+import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, AppState, Dimensions, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BookPart, BookReader } from "../../components/BookReader";
+import { BookPart, BookReader, heNum } from "../../components/BookReader";
+import { Segments } from "../../components/Segments";
+import { DailyMishnah, loadMishnah, titleOf } from "../../data/mishnah";
 import { chanukahCandlesNow, currentPrayer, hallelToday } from "../../data/prayer";
 import { HE_SERVICE, NUSACHOT, book, savePlace, setSiddur, useSiddur } from "../../data/siddur";
 import { C, F, R } from "../../theme";
@@ -19,6 +22,36 @@ export default function Siddur() {
   const [picked, setPicked] = useState<string>();
   const [open, setOpen] = useState(false);
   const stamp = useRef(Date.now());
+
+  // Two views: the prayers, and the day's Mishnah (the banner opens straight onto it).
+  const { view: viewParam, n: viewTick } = useLocalSearchParams<{ view?: string; n?: string }>();
+  const [view, setView] = useState<"tefila" | "mishnayot">("tefila");
+  useEffect(() => {
+    if (viewParam === "mishnayot") setView("mishnayot");
+  }, [viewParam, viewTick]);
+  const [mishnah, setMishnah] = useState<DailyMishnah | null | undefined>(undefined);
+  useEffect(() => {
+    if (view === "mishnayot" && !mishnah) loadMishnah().then(setMishnah);
+  }, [view]);
+  const mParts = useMemo<BookPart[]>(
+    () =>
+      mishnah
+        ? [
+            { t: "Mishnah of the day", ht: "משנה יומית", hs: "", es: "", lines: [], big: true },
+            {
+              t: titleOf(mishnah),
+              ht: mishnah.heRef,
+              hs: "",
+              es: "",
+              lines: [
+                ...mishnah.he.flatMap((h, i) => [{ h: `משנה ${heNum(i + 1)}`, n: 1 as const }, { h }]),
+                { h: "הטקסט: משנה תורת אמת (CC BY-NC), דרך ספריא. התרגום לתצוגה המקדימה: Dr. Joshua Kulp (CC BY)", n: 1 as const },
+              ],
+            },
+          ]
+        : [],
+    [mishnah],
+  );
 
   // Coming back to the app much later: go to the prayer for that time.
   useEffect(() => {
@@ -65,10 +98,40 @@ export default function Siddur() {
   const need = Platform.OS === "web" ? Math.max(insets.bottom, 12) + 8 + 68 + 12 : insets.bottom + 49 + 16;
   const reserve = Math.max(0, need - below);
 
+  const tefila = view === "tefila";
   return (
     <View ref={root} onLayout={measure} style={s.screen}>
-      <View style={[s.book, { marginTop: insets.top + 6, marginBottom: reserve + HANDLE + 12 }]}>
-        {loaded ? (
+      <View style={[s.modes, { paddingTop: insets.top + 6 }]}>
+        <Segments
+          hebrew
+          options={["משניות", "תפילה"]}
+          value={tefila ? "תפילה" : "משניות"}
+          onChange={(l) => setView(l === "תפילה" ? "tefila" : "mishnayot")}
+        />
+      </View>
+      <View style={[s.book, { marginTop: 8, marginBottom: tefila ? reserve + HANDLE + 12 : reserve + 10 }]}>
+        {!tefila ? (
+          mishnah ? (
+            <BookReader
+              key={`mishnah.${mishnah.date}`}
+              parts={mParts}
+              cacheKey={`mishnah.${mishnah.date}`}
+              startItem={0}
+              size={SIZE}
+              head="משנה יומית"
+              onItem={() => {}}
+            />
+          ) : (
+            <View style={s.msg}>
+              <Text style={s.msgText}>{mishnah === null ? "לא ניתן לטעון את המשנה. בדקו חיבור לאינטרנט." : "טוען…"}</Text>
+              {mishnah === null ? (
+                <Pressable onPress={() => { setMishnah(undefined); loadMishnah().then(setMishnah); }} style={s.retry}>
+                  <Text style={s.retryText}>נסו שוב</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )
+        ) : loaded ? (
           <BookReader
             key={`${nusach}.${sv.id}`}
             parts={parts}
@@ -81,6 +144,7 @@ export default function Siddur() {
         ) : null}
       </View>
 
+      {tefila ? (
       <Animated.View style={[s.panel, { bottom: reserve + 6, height: h }]}>
         <Pressable style={s.handle} onPress={() => toggle(!open)} accessibilityRole="button" accessibilityLabel="Other prayers">
           <View style={s.grab} />
@@ -114,12 +178,18 @@ export default function Siddur() {
         ))}
         <Text style={s.credit}>הטקסט מבוסס על ספריא, באמצעות OnlineSiddur.com, בהרשאה</Text>
       </Animated.View>
+      ) : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
+  modes: { paddingHorizontal: 12, alignItems: "flex-end" },
+  msg: { flex: 1, borderRadius: 26, backgroundColor: C.card, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 },
+  msgText: { fontFamily: F.he, fontSize: 18, color: C.sub, textAlign: "center" },
+  retry: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 20, paddingVertical: 9 },
+  retryText: { fontFamily: F.he, fontSize: 17, color: "#000" },
   book: { flex: 1, marginHorizontal: 10 },
   panel: { position: "absolute", left: 10, right: 10, backgroundColor: C.card, borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: C.line },
   handle: { height: HANDLE, alignItems: "center", justifyContent: "center" },

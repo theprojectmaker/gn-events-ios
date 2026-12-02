@@ -10,3 +10,8 @@ https://onlinesiddur.com/about/: Creative Commons CC0, CC-BY, CC-BY-NC and CC-BY
 - Refresh with `node scripts/import-onlinesiddur.mjs` (downloads the site's own Markdown files, one at a time).
 - Hallel was kept from the earlier Sefaria import (Ari reads like Sefard).
 - The Hebrew typeface is Noto Serif Hebrew (SIL Open Font Licence).
+
+## Mishnah of the day
+The day's Mishnah Yomit comes from the Sefaria calendar (https://www.sefaria.org/api/calendars). The Hebrew text is
+Torat Emet 357 (vowelled, CC-BY-NC) and the English preview in the banner is Dr. Joshua Kulp's *Mishnah Yomit* (CC-BY),
+both via Sefaria. Non-commercial use only for the Hebrew text, like the siddur text above.
