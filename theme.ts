@@ -24,11 +24,12 @@ export const F = {
 
 export const R = { card: 24, pill: 999 };
 
-// The Siddur is a printed book, not part of the app dark look: plain paper, black ink.
+// The Siddur book uses the app's own dark card, with the same teal accent.
 export const BOOK = {
-  paper: "#FAF8F2",
-  back: "#EDEBE4",
-  ink: "#17140F",
-  mute: "#8A857A",
-  rule: "#D9D5CA",
+  paper: "#0F1517",
+  back: "#080C0D",
+  ink: "#F2F8F9",
+  mute: "#8FA9AE",
+  accent: "#A5D4DA",
+  shade: "#FFFFFF",
 };

@@ -1,6 +1,5 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { Part } from "../data/siddur";
 import { BOOK as K, F } from "../theme";
@@ -115,7 +114,6 @@ function Face({
   number,
   dim,
   contents,
-  spine = true,
 }: {
   page?: Page;
   items: Item[];
@@ -123,7 +121,6 @@ function Face({
   number: number;
   dim: Dim;
   contents?: ReactNode;
-  spine?: boolean;
 }) {
   const { w, h, top, bottom } = dim;
   return (
@@ -139,17 +136,6 @@ function Face({
           <Text style={s.toc}>תוכן</Text>
         </>
       )}
-      {spine ? (
-        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Defs>
-            <LinearGradient id="gutter" x1="1" y1="0" x2="0" y2="0">
-              <Stop offset="0" stopColor="#000" stopOpacity={0.1} />
-              <Stop offset="1" stopColor="#000" stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect x={w - 26} y={0} width={26} height={h} fill="url(#gutter)" />
-        </Svg>
-      ) : null}
     </View>
   );
 }
@@ -193,7 +179,7 @@ function buildTurn(dir: "fwd" | "back", W: number): Turn {
       t.sx.push(Math.abs(c) < 0.02 ? (c < 0 ? -0.02 : 0.02) : c);
       t.sy.push(EYE / (EYE - zMid));
       t.front.push(c >= 0 ? 1 : 0);
-      t.shade.push(0.34 * Math.pow(sn, 1.3));
+      t.shade.push(0.13 * Math.pow(sn, 1.3));
       minX = Math.min(minX, X - sw * c, X);
       maxZ = Math.max(maxZ, zEnd);
       X -= sw * c;
@@ -226,7 +212,7 @@ function Curl({
   dir: "fwd" | "back";
   W: number;
   H: number;
-  face: (k: number) => ReactNode;
+  face: () => ReactNode;
 }) {
   const sw = W / STRIPS;
   const { anim, foldLeft, foldOpacity, tilt } = useMemo(() => {
@@ -256,7 +242,7 @@ function Curl({
           <Defs>
             <LinearGradient id="cast" x1="0" y1="0" x2="1" y2="0">
               <Stop offset="0" stopColor="#000" stopOpacity={0} />
-              <Stop offset="1" stopColor="#000" stopOpacity={0.3} />
+              <Stop offset="1" stopColor="#000" stopOpacity={0.6} />
             </LinearGradient>
           </Defs>
           <Rect x={0} y={0} width={70} height={H} fill="url(#cast)" />
@@ -281,11 +267,11 @@ function Curl({
           }}
         >
           <Animated.View style={[s.clip, { opacity: a.front }]}>
-            <View style={{ position: "absolute", top: 0, left: -(W - (k + 1) * sw), width: W, height: H }}>{face(k)}</View>
-            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "#000", opacity: a.shade }]} />
+            <View style={{ position: "absolute", top: 0, left: -(W - (k + 1) * sw), width: W, height: H }}>{face()}</View>
+            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: K.shade, opacity: a.shade }]} />
           </Animated.View>
           <Animated.View style={[s.clip, { opacity: a.back, backgroundColor: K.back }]}>
-            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "#000", opacity: a.shade }]} />
+            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: K.shade, opacity: a.shade }]} />
           </Animated.View>
         </Animated.View>
       ))}
@@ -309,10 +295,9 @@ export function BookReader({
   onPart: (part: number) => void;
   jumpTo?: { part: number; n: number };
 }) {
-  const insets = useSafeAreaInsets();
   const [box, setBox] = useState({ w: 0, h: 0 });
   const onBox = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
-  const dim: Dim = { w: box.w, h: box.h, top: insets.top + 26, bottom: 52 };
+  const dim: Dim = { w: box.w, h: box.h, top: 30, bottom: 50 };
   const textW = box.w - PAD_X * 2;
   const H = box.h - dim.top - dim.bottom;
 
@@ -449,16 +434,16 @@ export function BookReader({
     }),
   ).current;
 
-  const face = (index: number, spine = true) =>
+  const face = (index: number) =>
     index === 0 ? (
-      <Face items={items} size={size} number={0} dim={dim} contents={contents} spine={spine} />
+      <Face items={items} size={size} number={0} dim={dim} contents={contents} />
     ) : (
-      <Face page={text[index - 1]} items={items} size={size} number={index} dim={dim} spine={spine} />
+      <Face page={text[index - 1]} items={items} size={size} number={index} dim={dim} />
     );
 
   const base = flip === "fwd" ? cur + 1 : cur;
   const top = flip === "fwd" ? cur : flip === "back" ? cur - 1 : -1;
-  const curlFace = useCallback((k: number) => face(top, k <= 1), [top, text, items, size, dim.w, dim.h, dim.top, dim.bottom, contents]);
+  const curlFace = useCallback(() => face(top), [top, text, items, size, dim.w, dim.h, dim.top, dim.bottom, contents]);
 
   return (
     <View style={s.stage} onLayout={onBox} {...pan.panHandlers}>
@@ -486,13 +471,13 @@ export function BookReader({
 }
 
 const s = StyleSheet.create({
-  stage: { flex: 1, backgroundColor: K.paper, overflow: "hidden" },
+  stage: { flex: 1, backgroundColor: K.paper, overflow: "hidden", borderRadius: 26 },
   tap: { position: "absolute", top: 0, bottom: 0, width: "26%" },
   clip: { ...StyleSheet.absoluteFill, overflow: "hidden" },
   number: { position: "absolute", left: 0, right: 0, textAlign: "center", fontFamily: F.he, fontSize: 14, color: K.mute },
   toc: { position: "absolute", left: 24, bottom: 14, fontFamily: F.he, fontSize: 14, color: K.mute },
   tocTap: { position: "absolute", left: 0, bottom: 0, width: 90, height: 48 },
   measure: { position: "absolute", top: 0, left: 0, opacity: 0 },
-  title: { fontFamily: F.heBold, color: K.ink, textAlign: "center" },
+  title: { fontFamily: F.heBold, color: K.accent, textAlign: "center" },
   he: { fontFamily: F.he, color: K.ink, textAlign: "justify", writingDirection: "rtl" },
 });
