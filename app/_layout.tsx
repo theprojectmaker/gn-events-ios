@@ -1,10 +1,11 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { StoreProvider } from "../data/store";
 
 export default function RootLayout() {
   return (
-    <>
-      <StatusBar style="dark" />
+    <StoreProvider>
+      <StatusBar style="light" />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: "#0B3D91" },
@@ -12,9 +13,13 @@ export default function RootLayout() {
           headerTitleStyle: { fontWeight: "700" },
         }}
       >
-        <Stack.Screen name="index" options={{ title: "GN Events" }} />
-        <Stack.Screen name="event/[id]" options={{ title: "Event" }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="post/[id]" options={{ title: "Details" }} />
+        <Stack.Screen
+          name="add"
+          options={{ title: "New post", presentation: "modal" }}
+        />
       </Stack>
-    </>
+    </StoreProvider>
   );
 }
