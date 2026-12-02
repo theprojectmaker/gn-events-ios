@@ -50,7 +50,7 @@ export default function Siddur() {
     return true;
   });
 
-  const panelH = HANDLE + NUSACH_ROW + others.length * ROW + 12;
+  const panelH = HANDLE + NUSACH_ROW + others.length * ROW + 52;
   const h = useRef(new Animated.Value(HANDLE)).current;
   const toggle = (to: boolean) => {
     setOpen(to);
@@ -73,10 +73,10 @@ export default function Siddur() {
             key={`${nusach}.${sv.id}`}
             parts={parts}
             cacheKey={`${nusach}.${sv.id}`}
-            startItem={place[`${nusach}.${sv.id}`] ?? 0}
+            startItem={place[`${nusach}.${sv.id}.v2`] ?? 0}
             size={SIZE}
             head={`${HE_SERVICE[sv.id] ?? sv.label} · ${NUSACHOT.find((n) => n.id === nusach)!.label}`}
-            onItem={(i) => savePlace(`${nusach}.${sv.id}`, i)}
+            onItem={(i) => savePlace(`${nusach}.${sv.id}.v2`, i)}
           />
         ) : null}
       </View>
@@ -112,6 +112,7 @@ export default function Siddur() {
             <Text style={s.he}>{HE_SERVICE[x.id] ?? x.label}</Text>
           </Pressable>
         ))}
+        <Text style={s.credit}>הטקסט מבוסס על ספריא, באמצעות OnlineSiddur.com, בהרשאה</Text>
       </Animated.View>
     </View>
   );
@@ -130,6 +131,7 @@ const s = StyleSheet.create({
   nText: { fontFamily: F.he, fontSize: 18, color: C.sub },
   row: { height: ROW, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   he: { fontFamily: F.he, fontSize: 24, color: C.ink },
+  credit: { fontFamily: F.he, fontSize: 12, color: C.sub, textAlign: "center", paddingTop: 14 },
   now: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 3 },
   nowText: { fontFamily: F.he, fontSize: 14, color: "#000" },
 });

@@ -14,22 +14,50 @@ export type BookPart = Part & { big?: boolean };
 
 type Item =
   | { k: "title"; part: number; ht: string; big: boolean }
-  | { k: "he"; part: number; h: string; note: boolean; first: boolean };
+  | { k: "he"; part: number; runs: Run[]; note: boolean; first: boolean };
 
 type Page = { idx: number[]; part: number };
 
-function splitWords(text: string, max: number) {
-  if (text.length <= max) return [text];
-  const out: string[] = [];
-  let cur = "";
-  for (const w of text.split(" ")) {
-    if (cur && (cur + " " + w).length > max) {
-      out.push(cur);
-      cur = w;
-    } else cur = cur ? cur + " " + w : w;
+// A line is a few runs of text; <b> and <small> in the source become bold and small print.
+type Run = { t: string; b?: boolean; s?: boolean };
+
+function runsOf(h: string): Run[] {
+  const out: Run[] = [];
+  let b = false;
+  let s = false;
+  for (const piece of h.split(/(<\/?(?:b|small)>)/)) {
+    if (piece === "<b>") b = true;
+    else if (piece === "</b>") b = false;
+    else if (piece === "<small>") s = true;
+    else if (piece === "</small>") s = false;
+    else if (piece) out.push({ t: piece, ...(b ? { b } : null), ...(s ? { s } : null) });
   }
-  if (cur) out.push(cur);
   return out;
+}
+
+// Cut long lines into chunks at word breaks so a page can break inside them; styles carry across.
+function splitRuns(runs: Run[], max: number): Run[][] {
+  const chunks: Run[][] = [];
+  let cur: Run[] = [];
+  let len = 0;
+  const push = (t: string, r: Run) => {
+    const last = cur[cur.length - 1];
+    if (last && !!last.b === !!r.b && !!last.s === !!r.s) last.t += t;
+    else cur.push({ t, ...(r.b ? { b: true } : null), ...(r.s ? { s: true } : null) });
+  };
+  for (const r of runs) {
+    for (const w of r.t.match(/[^ ]+ ?| /g) ?? []) {
+      if (len > 0 && len + w.length > max) {
+        chunks.push(cur);
+        cur = [];
+        len = 0;
+      }
+      push(w, r);
+      len += w.length;
+    }
+  }
+  if (cur.length) chunks.push(cur);
+  return chunks;
 }
 
 function buildItems(parts: BookPart[]): Item[] {
@@ -37,7 +65,8 @@ function buildItems(parts: BookPart[]): Item[] {
   parts.forEach((p, pi) => {
     out.push({ k: "title", part: pi, ht: p.ht, big: !!p.big });
     for (const l of p.lines) {
-      splitWords(l.h, 170).forEach((h, i) => out.push({ k: "he", part: pi, h, note: !!l.n, first: i === 0 }));
+      const runs: Run[] = l.n ? [{ t: l.h }] : runsOf(l.h);
+      splitRuns(runs, 170).forEach((r, i) => out.push({ k: "he", part: pi, runs: r, note: !!l.n, first: i === 0 }));
     }
   });
   return out;
@@ -102,7 +131,15 @@ function RowInner({ item, size }: { item: Item; size: number }) {
             : [s.he, { fontSize: size, lineHeight: size * 1.75 }]
         }
       >
-        {item.h}
+        {item.runs.map((r, i) =>
+          r.b || r.s ? (
+            <Text key={i} style={r.b ? s.bold : { fontSize: size * 0.64, color: K.mute }}>
+              {r.t}
+            </Text>
+          ) : (
+            r.t
+          ),
+        )}
       </Text>
     </View>
   );
@@ -536,6 +573,7 @@ const s = StyleSheet.create({
   measure: { position: "absolute", top: 0, left: 0, opacity: 0 },
   title: { fontFamily: F.heBold, color: K.accent, textAlign: "center" },
   he: { fontFamily: F.he, color: K.ink, textAlign: "right", writingDirection: "rtl" },
+  bold: { fontFamily: F.heBold },
   hint: { position: "absolute", left: 0, right: 0, bottom: 90, alignItems: "center" },
   hintArrow: { fontFamily: F.bold, fontSize: 54, color: K.accent },
   hintText: { fontFamily: F.he, fontSize: 18, color: K.mute, marginTop: 2 },
