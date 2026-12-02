@@ -1,0 +1,14 @@
+node_modules/
+.expo/
+dist/
+web-build/
+*.log
+.claude/*
+!.claude/settings.json
+.secrets/
+/ios/
+/android/
+*.ipa
+.env
+.env.local
+build/

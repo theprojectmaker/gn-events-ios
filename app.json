@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "GN Events",
+    "slug": "gn-events",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "gnevents",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.solyapps.gnevents",
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDisplayName": "GN Events"
+      }
+    },
+    "android": {
+      "package": "com.solyapps.gnevents",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": ["expo-router"],
+    "owner": "solomonsasson"
+  }
+}
