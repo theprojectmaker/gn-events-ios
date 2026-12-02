@@ -5,11 +5,13 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { Part } from "../data/siddur";
 import { BOOK as K, F } from "../theme";
 
-const CHUNK = 30;
+const CHUNK = 80;
 const PAD_X = 30;
 
+export type BookPart = Part & { big?: boolean };
+
 type Item =
-  | { k: "title"; part: number; ht: string }
+  | { k: "title"; part: number; ht: string; big: boolean }
   | { k: "he"; part: number; h: string; note: boolean; first: boolean };
 
 type Page = { idx: number[]; part: number };
@@ -28,10 +30,10 @@ function splitWords(text: string, max: number) {
   return out;
 }
 
-function buildItems(parts: Part[]): Item[] {
+function buildItems(parts: BookPart[]): Item[] {
   const out: Item[] = [];
   parts.forEach((p, pi) => {
-    out.push({ k: "title", part: pi, ht: p.ht });
+    out.push({ k: "title", part: pi, ht: p.ht, big: !!p.big });
     for (const l of p.lines) {
       splitWords(l.h, 170).forEach((h, i) => out.push({ k: "he", part: pi, h, note: !!l.n, first: i === 0 }));
     }
@@ -70,8 +72,9 @@ function pack(items: Item[], heights: number[], H: number, complete: boolean): P
   const upto = complete ? heights.length : heights.length - 1;
   for (let i = 0; i < upto; i++) {
     const h = heights[i];
-    const need = items[i].k === "title" && heights[i + 1] != null ? h + heights[i + 1] : h;
-    if (cur.length && used + need > H) flush();
+    const it = items[i];
+    const need = it.k === "title" && heights[i + 1] != null ? h + heights[i + 1] : h;
+    if (cur.length && (used + need > H || (it.k === "title" && it.big))) flush();
     cur.push(i);
     used += h;
   }
@@ -82,8 +85,8 @@ function pack(items: Item[], heights: number[], H: number, complete: boolean): P
 function Row({ item, size }: { item: Item; size: number }) {
   if (item.k === "title") {
     return (
-      <View style={{ alignItems: "center", paddingTop: 22, paddingBottom: 10 }}>
-        <Text style={[s.title, { fontSize: size + 4 }]}>{item.ht}</Text>
+      <View style={{ alignItems: "center", paddingTop: item.big ? 40 : 22, paddingBottom: item.big ? 18 : 10 }}>
+        <Text style={[s.title, { fontSize: item.big ? size + 18 : size + 4 }]}>{item.ht}</Text>
       </View>
     );
   }
@@ -132,7 +135,8 @@ function Face({
           <View style={{ paddingHorizontal: PAD_X, paddingTop: top }}>
             {page?.idx.map((i) => <Row key={i} item={items[i]} size={size} />)}
           </View>
-          <Text style={[s.number, { bottom: Math.max(14, bottom - 40) }]}>{heNum(number)}</Text>
+          <Text style={[s.number, { bottom: 14 }]}>{heNum(number)}</Text>
+          <Text style={s.toc}>תוכן</Text>
         </>
       )}
       {spine ? (
@@ -296,23 +300,23 @@ export function BookReader({
   size,
   contents,
   onPart,
-  onCenterTap,
+  jumpTo,
 }: {
-  parts: Part[] | null;
+  parts: BookPart[];
   startPart: number;
   size: number;
   contents: ReactNode;
   onPart: (part: number) => void;
-  onCenterTap: () => void;
+  jumpTo?: { part: number; n: number };
 }) {
   const insets = useSafeAreaInsets();
   const [box, setBox] = useState({ w: 0, h: 0 });
   const onBox = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
-  const dim: Dim = { w: box.w, h: box.h, top: insets.top + 26, bottom: insets.bottom + 54 };
+  const dim: Dim = { w: box.w, h: box.h, top: insets.top + 26, bottom: 52 };
   const textW = box.w - PAD_X * 2;
   const H = box.h - dim.top - dim.bottom;
 
-  const items = useMemo(() => (parts ? buildItems(parts) : []), [parts]);
+  const items = useMemo(() => buildItems(parts), [parts]);
   const [heights, setHeights] = useState<number[]>([]);
   const [cur, setCur] = useState(0);
   const target = useRef(startPart);
@@ -322,7 +326,7 @@ export function BookReader({
   const sig = `${size}|${Math.round(textW)}|${Math.round(H)}|${items.length}`;
   useEffect(() => {
     setHeights([]);
-    jumped.current = !parts;
+    jumped.current = target.current <= 0;
   }, [sig]);
 
   const complete = heights.length === items.length;
@@ -352,7 +356,15 @@ export function BookReader({
     }
   };
 
-  // Open on the section that was being read.
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!jumpTo) return;
+    target.current = jumpTo.part;
+    jumped.current = false;
+    setTick((t) => t + 1);
+  }, [jumpTo?.n]);
+
+  // Open on the section that was being read, or the one picked from the contents.
   useEffect(() => {
     if (jumped.current || !text.length) return;
     const ti = items.findIndex((it) => it.k === "title" && it.part === target.current);
@@ -361,7 +373,7 @@ export function BookReader({
       jumped.current = true;
       setCur(pi + 1);
     }
-  }, [text, items]);
+  }, [text, items, tick]);
 
   useEffect(() => {
     const p = cur > 0 ? text[cur - 1] : undefined;
@@ -454,9 +466,9 @@ export function BookReader({
         <View style={{ width: box.w, height: box.h }}>
           {base >= 0 && base < count ? face(base) : null}
           {flip && top >= 0 && top < count ? <Curl p={p} dir={flip} W={box.w} H={box.h} face={curlFace} /> : null}
-          <Pressable style={[s.tap, { left: 0, width: cur === 0 ? "14%" : "26%" }]} onPress={() => go("fwd")} accessibilityLabel="Next page" />
-          {cur > 0 ? <Pressable style={s.tapMid} onPress={onCenterTap} accessibilityLabel="Show controls" /> : null}
-          <Pressable style={[s.tap, { right: 0, width: cur === 0 ? "14%" : "26%" }]} onPress={() => go("back")} accessibilityLabel="Previous page" />
+          <Pressable style={[s.tap, { left: 0, width: cur === 0 ? "14%" : "30%" }]} onPress={() => go("fwd")} accessibilityLabel="Next page" />
+          <Pressable style={[s.tap, { right: 0, width: cur === 0 ? "14%" : "30%" }]} onPress={() => go("back")} accessibilityLabel="Previous page" />
+          {cur > 0 ? <Pressable style={s.tocTap} onPress={() => setCur(0)} accessibilityLabel="Contents" /> : null}
         </View>
       ) : null}
 
@@ -476,9 +488,10 @@ export function BookReader({
 const s = StyleSheet.create({
   stage: { flex: 1, backgroundColor: K.paper, overflow: "hidden" },
   tap: { position: "absolute", top: 0, bottom: 0, width: "26%" },
-  tapMid: { position: "absolute", top: 0, bottom: 0, left: "26%", right: "26%" },
   clip: { ...StyleSheet.absoluteFill, overflow: "hidden" },
   number: { position: "absolute", left: 0, right: 0, textAlign: "center", fontFamily: F.he, fontSize: 14, color: K.mute },
+  toc: { position: "absolute", left: 24, bottom: 14, fontFamily: F.he, fontSize: 14, color: K.mute },
+  tocTap: { position: "absolute", left: 0, bottom: 0, width: 90, height: 48 },
   measure: { position: "absolute", top: 0, left: 0, opacity: 0 },
   title: { fontFamily: F.heBold, color: K.ink, textAlign: "center" },
   he: { fontFamily: F.he, color: K.ink, textAlign: "justify", writingDirection: "rtl" },
