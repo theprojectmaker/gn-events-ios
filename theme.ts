@@ -18,8 +18,8 @@ export const F = {
   black: "Outfit_800ExtraBold",
   wide: "Unbounded_700Bold",
   wideX: "Unbounded_800ExtraBold",
-  he: "FrankRuhlLibre_500Medium",
-  heBold: "FrankRuhlLibre_700Bold",
+  he: "NotoSerifHebrew_500Medium",
+  heBold: "NotoSerifHebrew_700Bold",
 };
 
 export const R = { card: 24, pill: 999 };

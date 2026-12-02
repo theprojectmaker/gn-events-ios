@@ -1,12 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Image, LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { captureRef } from "react-native-view-shot";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { Part } from "../data/siddur";
 import { BOOK as K, F } from "../theme";
 
 const CHUNK = 80;
-const PAD_X = 28;
+const PAD_X = 30;
 const NATIVE = Platform.OS !== "web";
 
 export type BookPart = Part & { big?: boolean };
@@ -92,13 +93,13 @@ function RowInner({ item, size }: { item: Item; size: number }) {
     );
   }
   return (
-    <View style={{ paddingTop: item.first ? 6 : 0, paddingBottom: 2 }}>
+    <View style={{ paddingTop: item.first ? 10 : 0, paddingBottom: 4 }}>
       <Text
         selectable
         style={
           item.note
             ? [s.he, { fontSize: 14, lineHeight: 21, color: K.mute, textAlign: "right" }]
-            : [s.he, { fontSize: size, lineHeight: size * 1.62 }]
+            : [s.he, { fontSize: size, lineHeight: size * 1.75 }]
         }
       >
         {item.h}
@@ -111,14 +112,24 @@ const Row = memo(RowInner);
 
 type Dim = { w: number; h: number; top: number; bottom: number };
 
-function FaceInner({ page, items, size, number, dim }: { page?: Page; items: Item[]; size: number; number: number; dim: Dim }) {
+function FaceInner({ page, items, size, number, dim, head }: { page?: Page; items: Item[]; size: number; number: number; dim: Dim; head: string }) {
   const { w, h, top } = dim;
   return (
     <View style={{ width: w, height: h, backgroundColor: K.paper, overflow: "hidden" }}>
       <View style={{ paddingHorizontal: PAD_X, paddingTop: top }}>
         {page?.idx.map((i) => <Row key={i} item={items[i]} size={size} />)}
       </View>
+      <Text style={s.running} numberOfLines={1}>{head}</Text>
       <Text style={s.number}>{heNum(number)}</Text>
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <LinearGradient id="gutter" x1="1" y1="0" x2="0" y2="0">
+            <Stop offset="0" stopColor="#000" stopOpacity={0.35} />
+            <Stop offset="1" stopColor="#000" stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={w - 22} y={0} width={22} height={h} fill="url(#gutter)" />
+      </Svg>
     </View>
   );
 }
@@ -186,7 +197,7 @@ type TurnAnim = {
   shade: Animated.AnimatedInterpolation<number>;
 }[];
 
-function Curl({ p, dir, W, H, face }: { p: Animated.Value; dir: "fwd" | "back"; W: number; H: number; face: () => ReactNode }) {
+function Curl({ p, dir, W, H, face, uri }: { p: Animated.Value; dir: "fwd" | "back"; W: number; H: number; face: () => ReactNode; uri?: string }) {
   const sw = W / STRIPS;
   const { anim, foldX, foldOpacity, tilt } = useMemo(() => {
     const turn = buildTurn(dir, W);
@@ -235,7 +246,9 @@ function Curl({ p, dir, W, H, face }: { p: Animated.Value; dir: "fwd" | "back"; 
         >
           <Animated.View style={[s.clip, { opacity: a.front }]}>
             <View style={s.clip} shouldRasterizeIOS renderToHardwareTextureAndroid>
-              <View style={{ position: "absolute", top: 0, left: -(W - (k + 1) * sw), width: W, height: H }}>{face()}</View>
+              <View style={{ position: "absolute", top: 0, left: -(W - (k + 1) * sw), width: W, height: H }}>
+                {uri ? <Image source={{ uri }} style={{ width: W, height: H }} resizeMode="stretch" fadeDuration={0} /> : face()}
+              </View>
             </View>
             <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: K.shade, opacity: a.shade }]} />
           </Animated.View>
@@ -278,17 +291,19 @@ export function BookReader({
   cacheKey,
   startItem,
   size,
+  head,
   onItem,
 }: {
   parts: BookPart[];
   cacheKey: string;
   startItem: number;
   size: number;
+  head: string;
   onItem: (item: number) => void;
 }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const onBox = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
-  const dim: Dim = { w: box.w, h: box.h, top: 34, bottom: 52 };
+  const dim: Dim = { w: box.w, h: box.h, top: 50, bottom: 56 };
   const textW = box.w - PAD_X * 2;
   const H = box.h - dim.top - dim.bottom;
 
@@ -394,6 +409,30 @@ export function BookReader({
     return () => clearTimeout(t);
   }, [placed, touched, cur]);
 
+  // A picture of each page once it is on screen: the page turn then slides one cheap picture
+  // instead of redrawing the whole page for every strip.
+  const faceRef = useRef<View>(null);
+  const shots = useRef<Record<number, string>>({});
+  useEffect(() => {
+    shots.current = {};
+  }, [sig]);
+  useEffect(() => {
+    if (!placed || flip || !ready || shots.current[cur] || !text[cur]) return;
+    let alive = true;
+    const t = setTimeout(async () => {
+      try {
+        const uri = await captureRef(faceRef, { format: "jpg", quality: 0.92, result: "tmpfile" });
+        if (!alive) return;
+        shots.current[cur] = uri;
+        Image.prefetch(uri).catch(() => {});
+      } catch {}
+    }, 180);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [cur, placed, flip, ready, text]);
+
   const canGo = (dir: "fwd" | "back") => (dir === "fwd" ? live.current.cur < live.current.count - 1 : live.current.cur > 0);
 
   const settle = useCallback(
@@ -454,17 +493,21 @@ export function BookReader({
     }),
   ).current;
 
-  const face = (index: number) => <Face page={text[index]} items={items} size={size} number={index + 1} dim={dim} />;
+  const face = (index: number) => <Face page={text[index]} items={items} size={size} number={index + 1} dim={dim} head={head} />;
   const base = flip === "fwd" ? cur + 1 : cur;
   const top = flip === "fwd" ? cur : flip === "back" ? cur - 1 : -1;
-  const curlFace = useCallback(() => face(top), [top, text, items, size, dim.w, dim.h, dim.top, dim.bottom]);
+  const curlFace = useCallback(() => face(top), [top, text, items, size, dim.w, dim.h, dim.top, dim.bottom, head]);
 
   return (
     <View style={s.stage} onLayout={onBox} {...pan.panHandlers}>
       {ready && placed ? (
         <View style={{ width: box.w, height: box.h }}>
-          {base >= 0 && base < count ? face(base) : null}
-          {flip && top >= 0 && top < count ? <Curl p={p} dir={flip} W={box.w} H={box.h} face={curlFace} /> : null}
+          {base >= 0 && base < count ? (
+            <View ref={faceRef} collapsable={false} style={{ width: box.w, height: box.h }}>
+              {face(base)}
+            </View>
+          ) : null}
+          {flip && top >= 0 && top < count ? <Curl p={p} dir={flip} W={box.w} H={box.h} face={curlFace} uri={shots.current[top]} /> : null}
           <Pressable style={[s.tap, { left: 0 }]} onPress={() => go("fwd")} accessibilityLabel="Next page" />
           <Pressable style={[s.tap, { right: 0 }]} onPress={() => go("back")} accessibilityLabel="Previous page" />
           {hint && !flip ? <SwipeHint /> : null}
@@ -488,7 +531,8 @@ const s = StyleSheet.create({
   stage: { flex: 1, backgroundColor: K.paper, overflow: "hidden", borderRadius: 26 },
   tap: { position: "absolute", top: 0, bottom: 0, width: "30%" },
   clip: { ...StyleSheet.absoluteFill, overflow: "hidden" },
-  number: { position: "absolute", left: 0, right: 0, bottom: 14, textAlign: "center", fontFamily: F.he, fontSize: 14, color: K.mute },
+  number: { position: "absolute", left: 0, right: 0, bottom: 18, textAlign: "center", fontFamily: F.he, fontSize: 15, color: K.mute },
+  running: { position: "absolute", top: 18, left: 0, right: 0, textAlign: "center", fontFamily: F.he, fontSize: 14, letterSpacing: 0.4, color: K.mute },
   measure: { position: "absolute", top: 0, left: 0, opacity: 0 },
   title: { fontFamily: F.heBold, color: K.accent, textAlign: "center" },
   he: { fontFamily: F.he, color: K.ink, textAlign: "right", writingDirection: "rtl" },

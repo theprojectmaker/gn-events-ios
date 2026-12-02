@@ -2,12 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, AppState, Dimensions, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookPart, BookReader } from "../../components/BookReader";
-import { Masthead } from "../../components/Masthead";
 import { chanukahCandlesNow, currentPrayer, hallelToday } from "../../data/prayer";
 import { HE_SERVICE, NUSACHOT, book, savePlace, setSiddur, useSiddur } from "../../data/siddur";
 import { C, F, R } from "../../theme";
 
-const HANDLE = 52;
+const HANDLE = 42;
 const ROW = 56;
 const NUSACH_ROW = 64;
 const SIZE = 26;
@@ -68,8 +67,7 @@ export default function Siddur() {
 
   return (
     <View ref={root} onLayout={measure} style={s.screen}>
-      <Masthead hebrew title="סידור" sub={`${HE_SERVICE[sv.id] ?? sv.label}${sv.id === current ? " · עכשיו" : ""}`} />
-      <View style={[s.book, { marginBottom: reserve + HANDLE + 14 }]}>
+      <View style={[s.book, { marginTop: insets.top + 6, marginBottom: reserve + HANDLE + 12 }]}>
         {loaded ? (
           <BookReader
             key={`${nusach}.${sv.id}`}
@@ -77,6 +75,7 @@ export default function Siddur() {
             cacheKey={`${nusach}.${sv.id}`}
             startItem={place[`${nusach}.${sv.id}`] ?? 0}
             size={SIZE}
+            head={`${HE_SERVICE[sv.id] ?? sv.label} · ${NUSACHOT.find((n) => n.id === nusach)!.label}`}
             onItem={(i) => savePlace(`${nusach}.${sv.id}`, i)}
           />
         ) : null}
@@ -120,11 +119,11 @@ export default function Siddur() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  book: { flex: 1, marginHorizontal: 12 },
-  panel: { position: "absolute", left: 12, right: 12, backgroundColor: C.card, borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: C.line },
+  book: { flex: 1, marginHorizontal: 10 },
+  panel: { position: "absolute", left: 10, right: 10, backgroundColor: C.card, borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: C.line },
   handle: { height: HANDLE, alignItems: "center", justifyContent: "center" },
-  grab: { width: 38, height: 4, borderRadius: 2, backgroundColor: C.line, marginBottom: 6 },
-  handleText: { fontFamily: F.he, fontSize: 18, color: C.sub },
+  grab: { width: 38, height: 4, borderRadius: 2, backgroundColor: C.line, marginBottom: 3 },
+  handleText: { fontFamily: F.he, fontSize: 15, color: C.sub },
   nusach: { height: NUSACH_ROW, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   nTab: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: R.pill, backgroundColor: "#182123" },
   nTabOn: { backgroundColor: C.teal },
