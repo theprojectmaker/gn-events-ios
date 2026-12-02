@@ -1,8 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { Link } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { KIND_COLOR, KIND_LABEL, Post } from "../data/posts";
-import { useStore } from "../data/store";
+import { Post } from "../data/posts";
+import { C } from "../theme";
 
 export function dateLabel(iso?: string) {
   if (!iso) return "";
@@ -12,63 +11,40 @@ export function dateLabel(iso?: string) {
   const diff = Math.round((d.getTime() - today.getTime()) / 86400000);
   if (diff === 0) return "Today";
   if (diff === 1) return "Tomorrow";
-  return d.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
 
 export function PostCard({ post }: { post: Post }) {
-  const { saved, toggleSaved } = useStore();
-  const isSaved = saved.includes(post.id);
-  const color = KIND_COLOR[post.kind];
   return (
     <Link href={`/post/${post.id}`} asChild>
-      <Pressable style={styles.card}>
-        <View style={[styles.bar, { backgroundColor: color }]} />
-        <View style={styles.body}>
-          <Text style={[styles.kind, { color }]}>
-            {KIND_LABEL[post.kind]}
-            {post.date ? `  ·  ${dateLabel(post.date)}` : ""}
-            {post.time ? `, ${post.time}` : ""}
-          </Text>
-          <Text style={styles.title}>{post.title}</Text>
-          {post.location ? (
-            <Text style={styles.meta}>{post.location}</Text>
+      <Pressable style={s.card}>
+        {post.image ? <Image source={{ uri: post.image }} style={s.image} resizeMode="cover" /> : null}
+        <View style={s.body}>
+          {post.date ? (
+            <Text style={s.when}>
+              {dateLabel(post.date)}
+              {post.time ? `  ·  ${post.time}` : ""}
+            </Text>
           ) : null}
+          <Text style={s.title}>{post.title}</Text>
+          {post.location ? <Text style={s.meta}>{post.location}</Text> : null}
           {post.body ? (
-            <Text style={styles.snippet} numberOfLines={2}>
+            <Text style={s.snippet} numberOfLines={2}>
               {post.body}
             </Text>
           ) : null}
         </View>
-        <Pressable hitSlop={10} onPress={() => toggleSaved(post.id)}>
-          <Ionicons
-            name={isSaved ? "bookmark" : "bookmark-outline"}
-            size={22}
-            color={isSaved ? color : "#9AA3B0"}
-          />
-        </Pressable>
       </Pressable>
     </Link>
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    flexDirection: "row",
-    backgroundColor: "#fff",
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 10,
-    alignItems: "flex-start",
-    gap: 10,
-  },
-  bar: { width: 4, alignSelf: "stretch", borderRadius: 2 },
-  body: { flex: 1 },
-  kind: { fontSize: 11, fontWeight: "800", textTransform: "uppercase" },
-  title: { fontSize: 16, fontWeight: "700", color: "#1B2430", marginTop: 3 },
-  meta: { fontSize: 13, color: "#5B6572", marginTop: 2 },
-  snippet: { fontSize: 13, color: "#3A4250", marginTop: 4 },
+const s = StyleSheet.create({
+  card: { backgroundColor: C.card, borderRadius: 14, marginBottom: 12, overflow: "hidden" },
+  image: { width: "100%", height: 220, backgroundColor: C.rule },
+  body: { padding: 14 },
+  when: { color: C.teal, fontSize: 12, fontWeight: "800", textTransform: "uppercase" },
+  title: { color: C.ink, fontSize: 17, fontWeight: "700", marginTop: 3 },
+  meta: { color: C.sub, fontSize: 13, marginTop: 2 },
+  snippet: { color: C.sub, fontSize: 13, marginTop: 6 },
 });

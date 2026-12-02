@@ -1,85 +1,83 @@
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { KIND_COLOR, KIND_LABEL, PostKind } from "../data/posts";
+import * as ImagePicker from "expo-image-picker";
 import { useStore } from "../data/store";
-
-const KINDS: PostKind[] = ["event", "shiur", "news", "tzedaka"];
+import { C } from "../theme";
 
 export default function Add() {
   const { addPost } = useStore();
-  const [kind, setKind] = useState<PostKind>("event");
+  const [image, setImage] = useState<string | undefined>();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [location, setLocation] = useState("");
 
-  const dated = kind === "event" || kind === "shiur" || kind === "tzedaka";
   const dateOk = !date || /^\d{4}-\d{2}-\d{2}$/.test(date);
   const canSave = title.trim().length > 0 && dateOk;
 
+  const pick = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+    if (!r.canceled) setImage(r.assets[0].uri);
+  };
+
   const save = () => {
     addPost({
-      kind,
       title: title.trim(),
       body: body.trim(),
-      date: dated && date ? date : undefined,
-      time: dated && time.trim() ? time.trim() : undefined,
+      image,
+      date: date || undefined,
+      time: time.trim() || undefined,
       location: location.trim() || undefined,
     });
     router.back();
   };
 
+  const input = { placeholderTextColor: C.sub, style: s.input };
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <View style={styles.kinds}>
-        {KINDS.map((k) => (
-          <Pressable
-            key={k}
-            onPress={() => setKind(k)}
-            style={[styles.kind, kind === k && { backgroundColor: KIND_COLOR[k] }]}
-          >
-            <Text style={[styles.kindText, kind === k && { color: "#fff" }]}>{KIND_LABEL[k]}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <TextInput style={styles.input} placeholder="Title" value={title} onChangeText={setTitle} />
-      {dated ? (
-        <>
-          <TextInput
-            style={[styles.input, !dateOk && styles.bad]}
-            placeholder="Date (YYYY-MM-DD)"
-            value={date}
-            onChangeText={setDate}
-            autoCapitalize="none"
-          />
-          <TextInput style={styles.input} placeholder="Time (e.g. 7:30 PM)" value={time} onChangeText={setTime} />
-        </>
-      ) : null}
-      <TextInput style={styles.input} placeholder="Location" value={location} onChangeText={setLocation} />
+    <ScrollView style={s.scroll} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <Pressable onPress={pick} style={s.pick}>
+        {image ? (
+          <Image source={{ uri: image }} style={s.preview} resizeMode="cover" />
+        ) : (
+          <Text style={s.pickText}>Choose the flyer picture</Text>
+        )}
+      </Pressable>
+      <TextInput {...input} placeholder="Title" value={title} onChangeText={setTitle} />
       <TextInput
-        style={[styles.input, { height: 110, textAlignVertical: "top" }]}
+        placeholderTextColor={C.sub}
+        style={[s.input, !dateOk && s.bad]}
+        placeholder="Date (YYYY-MM-DD)"
+        value={date}
+        onChangeText={setDate}
+        autoCapitalize="none"
+      />
+      <TextInput {...input} placeholder="Time (e.g. 7:30 PM)" value={time} onChangeText={setTime} />
+      <TextInput {...input} placeholder="Location" value={location} onChangeText={setLocation} />
+      <TextInput
+        placeholderTextColor={C.sub}
+        style={[s.input, { height: 100, textAlignVertical: "top" }]}
         placeholder="Details"
         value={body}
         onChangeText={setBody}
         multiline
       />
-      <Pressable style={[styles.save, !canSave && { opacity: 0.4 }]} disabled={!canSave} onPress={save}>
-        <Text style={styles.saveText}>Post</Text>
+      <Pressable style={[s.save, !canSave && { opacity: 0.4 }]} disabled={!canSave} onPress={save}>
+        <Text style={s.saveText}>Post</Text>
       </Pressable>
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: "#F5F7FA" },
+const s = StyleSheet.create({
+  scroll: { flex: 1, backgroundColor: C.bg },
   content: { padding: 16, gap: 10 },
-  kinds: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  kind: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: "#E7ECF3" },
-  kindText: { fontWeight: "700", fontSize: 13, color: "#2B3340" },
-  input: { backgroundColor: "#fff", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 15, minWidth: 0 },
-  bad: { borderWidth: 1, borderColor: "#C62828" },
-  save: { backgroundColor: "#0B3D91", borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 6 },
-  saveText: { color: "#fff", fontWeight: "800", fontSize: 16 },
+  pick: { height: 180, borderRadius: 14, backgroundColor: C.card, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  pickText: { color: C.teal, fontWeight: "700" },
+  preview: { width: "100%", height: "100%" },
+  input: { backgroundColor: C.card, color: C.ink, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, minWidth: 0 },
+  bad: { borderWidth: 1, borderColor: C.danger },
+  save: { backgroundColor: C.deep, borderRadius: 12, paddingVertical: 14, alignItems: "center", marginTop: 6 },
+  saveText: { color: "#000", fontWeight: "800", fontSize: 16 },
 });

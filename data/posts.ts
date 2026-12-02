@@ -1,31 +1,16 @@
-export type PostKind = "event" | "shiur" | "news" | "tzedaka";
-
 export type Post = {
   id: string;
-  kind: PostKind;
   title: string;
   body: string;
-  // event/shiur only: ISO date (YYYY-MM-DD) and a display time
+  // ISO date (YYYY-MM-DD) the flyer's event happens; flyers are shown in this order
   date?: string;
   time?: string;
   location?: string;
-  // where it came from; the future WhatsApp bot will publish with "whatsapp"
+  // flyer picture: a local file now, a URL once the WhatsApp bot publishes
+  image?: string;
+  // the future WhatsApp bot will publish with "whatsapp"
   source: "manual" | "whatsapp" | "seed";
   createdAt: string; // ISO timestamp
-};
-
-export const KIND_LABEL: Record<PostKind, string> = {
-  event: "Event",
-  shiur: "Shiur",
-  news: "Community News",
-  tzedaka: "Tzedaka",
-};
-
-export const KIND_COLOR: Record<PostKind, string> = {
-  event: "#0B3D91",
-  shiur: "#7A3E9D",
-  news: "#C26A00",
-  tzedaka: "#1E7A4C",
 };
 
 function dayOffset(n: number) {
@@ -36,12 +21,12 @@ function dayOffset(n: number) {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+// Sample posts only, replaced by real flyers.
 export function seedPosts(): Post[] {
   const now = new Date().toISOString();
   return [
     {
       id: "seed-1",
-      kind: "event",
       title: "Community Menorah Lighting",
       body: "Hot latkes, donuts and live music. All families welcome.",
       date: dayOffset(1),
@@ -52,7 +37,6 @@ export function seedPosts(): Post[] {
     },
     {
       id: "seed-2",
-      kind: "shiur",
       title: "Daf Yomi Shiur",
       body: "Daily shiur followed by coffee. Open to everyone.",
       date: dayOffset(0),
@@ -63,7 +47,6 @@ export function seedPosts(): Post[] {
     },
     {
       id: "seed-3",
-      kind: "tzedaka",
       title: "Winter Coat Drive",
       body: "Drop off gently used coats at the community center lobby all week.",
       date: dayOffset(3),
@@ -73,16 +56,7 @@ export function seedPosts(): Post[] {
       createdAt: now,
     },
     {
-      id: "seed-4",
-      kind: "news",
-      title: "Eruv checked and kosher this week",
-      body: "The Great Neck eruv was inspected and is fully up.",
-      source: "seed",
-      createdAt: now,
-    },
-    {
       id: "seed-5",
-      kind: "event",
       title: "Shabbat Dinner & Speaker",
       body: "Community dinner with a guest speaker. RSVP appreciated.",
       date: dayOffset(5),

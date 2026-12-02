@@ -1,41 +1,48 @@
 import { Link, Tabs } from "expo-router";
 import { Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { C } from "../../theme";
 
 export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: "#0B3D91" },
-        headerTintColor: "#fff",
-        headerTitleStyle: { fontWeight: "700" },
-        tabBarActiveTintColor: "#0B3D91",
+        headerStyle: { backgroundColor: C.bg },
+        headerTintColor: C.teal,
+        headerTitleStyle: { color: C.ink, fontWeight: "700" },
+        headerShadowVisible: false,
+        sceneStyle: { backgroundColor: C.bg },
+        tabBarActiveTintColor: C.teal,
+        tabBarInactiveTintColor: C.sub,
+        tabBarStyle: { backgroundColor: C.bg, borderTopColor: C.rule },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: "GN Events",
-          tabBarLabel: "Feed",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="calendar" size={size} color={color} />
-          ),
+          title: "Flyers",
+          tabBarIcon: ({ color, size }) => <Ionicons name="newspaper" size={size} color={color} />,
           headerRight: () => (
             <Link href="/add" asChild>
-              <Pressable hitSlop={10} style={{ marginRight: 14 }}>
-                <Ionicons name="add-circle" size={28} color="#fff" />
+              <Pressable hitSlop={10} style={{ marginRight: 14 }} accessibilityLabel="Add a flyer">
+                <Ionicons name="add-circle" size={28} color={C.teal} />
               </Pressable>
             </Link>
           ),
         }}
       />
       <Tabs.Screen
-        name="saved"
+        name="minyan"
         options={{
-          title: "Saved",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="bookmark" size={size} color={color} />
-          ),
+          title: "Minyan",
+          tabBarIcon: ({ color, size }) => <Ionicons name="time" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="siddur"
+        options={{
+          title: "Siddur",
+          tabBarIcon: ({ color, size }) => <Ionicons name="book" size={size} color={color} />,
         }}
       />
     </Tabs>
