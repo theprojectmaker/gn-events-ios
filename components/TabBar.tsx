@@ -5,6 +5,8 @@ import { C, F } from "../theme";
 // Floating pill; the open tab is the light-teal segment.
 export function TabBar({ state, descriptors, navigation }: any) {
   const insets = useSafeAreaInsets();
+  // The Siddur is a full-screen book with no app chrome on top of the page.
+  if (state.routes[state.index].name === "siddur") return null;
   return (
     <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}>
       <View style={s.bar}>

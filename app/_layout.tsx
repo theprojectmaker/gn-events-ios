@@ -3,7 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { Outfit_500Medium, Outfit_600SemiBold, Outfit_700Bold, Outfit_800ExtraBold } from "@expo-google-fonts/outfit";
 import { Unbounded_700Bold, Unbounded_800ExtraBold } from "@expo-google-fonts/unbounded";
-import { FrankRuhlLibre_500Medium } from "@expo-google-fonts/frank-ruhl-libre";
+import { FrankRuhlLibre_500Medium, FrankRuhlLibre_700Bold } from "@expo-google-fonts/frank-ruhl-libre";
 import { StoreProvider } from "../data/store";
 import { C, F } from "../theme";
 
@@ -16,6 +16,7 @@ export default function RootLayout() {
     Unbounded_700Bold,
     Unbounded_800ExtraBold,
     FrankRuhlLibre_500Medium,
+    FrankRuhlLibre_700Bold,
   });
   if (!loaded) return null;
   return (
@@ -32,8 +33,6 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="post/[id]" options={{ title: "" }} />
-        <Stack.Screen name="siddur/[service]" options={{ title: "Siddur" }} />
-        <Stack.Screen name="siddur/read" options={{ title: "Siddur" }} />
         <Stack.Screen name="add" options={{ title: "Add a post", presentation: "modal" }} />
       </Stack>
     </StoreProvider>

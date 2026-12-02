@@ -1,21 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { Part } from "../data/siddur";
-import { BOOK as K } from "../theme";
-import { F } from "../theme";
+import { BOOK as K, F } from "../theme";
 
 const CHUNK = 30;
-const PAD_X = 28;
-const PAD_TOP = 44;
-const PAD_BOTTOM = 46;
+const PAD_X = 30;
 
 type Item =
-  | { k: "title"; part: number; t: string; ht: string }
-  | { k: "he"; part: number; h: string; note: boolean; first: boolean }
-  | { k: "en"; part: number; e: string; last: boolean };
+  | { k: "title"; part: number; ht: string }
+  | { k: "he"; part: number; h: string; note: boolean; first: boolean };
 
-type Page = { idx: number[]; part: number; head: string };
+type Page = { idx: number[]; part: number };
 
 function splitWords(text: string, max: number) {
   if (text.length <= max) return [text];
@@ -31,16 +28,12 @@ function splitWords(text: string, max: number) {
   return out;
 }
 
-function buildItems(parts: Part[], english: boolean): Item[] {
+function buildItems(parts: Part[]): Item[] {
   const out: Item[] = [];
   parts.forEach((p, pi) => {
-    out.push({ k: "title", part: pi, t: p.t, ht: p.ht });
+    out.push({ k: "title", part: pi, ht: p.ht });
     for (const l of p.lines) {
       splitWords(l.h, 170).forEach((h, i) => out.push({ k: "he", part: pi, h, note: !!l.n, first: i === 0 }));
-      if (english && l.e) {
-        const pieces = splitWords(l.e, 260);
-        pieces.forEach((e, i) => out.push({ k: "en", part: pi, e, last: i === pieces.length - 1 }));
-      }
     }
   });
   return out;
@@ -67,12 +60,8 @@ function pack(items: Item[], heights: number[], H: number, complete: boolean): P
   const pages: Page[] = [];
   let cur: number[] = [];
   let used = 0;
-  const headFor = (first: number) => {
-    for (let i = first; i >= 0; i--) if (items[i].k === "title") return (items[i] as any).ht as string;
-    return "";
-  };
   const flush = () => {
-    if (cur.length) pages.push({ idx: cur, part: items[cur[0]].part, head: headFor(cur[0]) });
+    if (cur.length) pages.push({ idx: cur, part: items[cur[0]].part });
     cur = [];
     used = 0;
   };
@@ -90,77 +79,71 @@ function pack(items: Item[], heights: number[], H: number, complete: boolean): P
   return pages;
 }
 
-function Row({ item, size, english }: { item: Item; size: number; english: boolean }) {
+function Row({ item, size }: { item: Item; size: number }) {
   if (item.k === "title") {
     return (
-      <View style={s.titleWrap}>
-        <Text style={[s.titleHe, { fontSize: size + 3 }]}>{item.ht}</Text>
-        {english ? <Text style={s.titleEn}>{item.t}</Text> : null}
-        <View style={s.rule1} />
-        <View style={s.rule2} />
-      </View>
-    );
-  }
-  if (item.k === "he") {
-    return (
-      <View style={{ paddingTop: item.first ? 7 : 0, paddingBottom: 2 }}>
-        <Text
-          selectable
-          style={
-            item.note
-              ? [s.he, { fontSize: 14, lineHeight: 21, color: K.mute, textAlign: "right" }]
-              : [s.he, { fontSize: size, lineHeight: size * 1.62 }]
-          }
-        >
-          {item.h}
-        </Text>
+      <View style={{ alignItems: "center", paddingTop: 22, paddingBottom: 10 }}>
+        <Text style={[s.title, { fontSize: size + 4 }]}>{item.ht}</Text>
       </View>
     );
   }
   return (
-    <View style={{ paddingBottom: item.last ? 12 : 0 }}>
-      <Text style={s.en}>{item.e}</Text>
+    <View style={{ paddingTop: item.first ? 6 : 0, paddingBottom: 2 }}>
+      <Text
+        selectable
+        style={
+          item.note
+            ? [s.he, { fontSize: 14, lineHeight: 21, color: K.mute, textAlign: "right" }]
+            : [s.he, { fontSize: size, lineHeight: size * 1.62 }]
+        }
+      >
+        {item.h}
+      </Text>
     </View>
   );
 }
+
+type Dim = { w: number; h: number; top: number; bottom: number };
 
 function Face({
   page,
   items,
   size,
-  english,
   number,
-  w,
-  h,
+  dim,
+  contents,
   spine = true,
 }: {
   page?: Page;
   items: Item[];
   size: number;
-  english: boolean;
   number: number;
-  w: number;
-  h: number;
+  dim: Dim;
+  contents?: ReactNode;
   spine?: boolean;
 }) {
+  const { w, h, top, bottom } = dim;
   return (
-    <View style={[s.paper, { width: w, height: h }]}>
-      <Text style={s.running} numberOfLines={1}>
-        {page?.head ?? ""}
-      </Text>
-      <View style={{ paddingHorizontal: PAD_X, paddingTop: 16 }}>
-        {page?.idx.map((i) => <Row key={i} item={items[i]} size={size} english={english} />)}
-      </View>
-      <Text style={s.number}>{heNum(number)}</Text>
+    <View style={{ width: w, height: h, backgroundColor: K.paper, overflow: "hidden" }}>
+      {contents ? (
+        <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom }}>{contents}</View>
+      ) : (
+        <>
+          <View style={{ paddingHorizontal: PAD_X, paddingTop: top }}>
+            {page?.idx.map((i) => <Row key={i} item={items[i]} size={size} />)}
+          </View>
+          <Text style={[s.number, { bottom: Math.max(14, bottom - 40) }]}>{heNum(number)}</Text>
+        </>
+      )}
       {spine ? (
         <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
             <LinearGradient id="gutter" x1="1" y1="0" x2="0" y2="0">
-              <Stop offset="0" stopColor="#000" stopOpacity={0.16} />
+              <Stop offset="0" stopColor="#000" stopOpacity={0.1} />
               <Stop offset="1" stopColor="#000" stopOpacity={0} />
             </LinearGradient>
           </Defs>
-          <Rect x={w - 34} y={0} width={34} height={h} fill="url(#gutter)" />
+          <Rect x={w - 26} y={0} width={26} height={h} fill="url(#gutter)" />
         </Svg>
       ) : null}
     </View>
@@ -171,10 +154,10 @@ function Face({
 // The leaf is cut into thin strips. A bend travels from the free edge (left) toward the spine
 // (right): strips behind it are folded back over the page, strips ahead are still flat. Each frame
 // the strips are laid out end to end along that bent line, squashed by how far they have turned,
-// scaled a little for height above the page, and shaded. Only flat 2D pieces are drawn.
-const STRIPS = 24;
-const SAMPLES = 64;
-const BEND = 0.55;
+// scaled a little for height above the page, and shaded like a cylinder. Only flat 2D pieces are drawn.
+const STRIPS = 28;
+const SAMPLES = 72;
+const BEND = 0.6;
 const EYE = 1500;
 
 type StripTable = { x: number[]; sx: number[]; sy: number[]; front: number[]; shade: number[] };
@@ -206,7 +189,7 @@ function buildTurn(dir: "fwd" | "back", W: number): Turn {
       t.sx.push(Math.abs(c) < 0.02 ? (c < 0 ? -0.02 : 0.02) : c);
       t.sy.push(EYE / (EYE - zMid));
       t.front.push(c >= 0 ? 1 : 0);
-      t.shade.push(0.4 * Math.pow(sn, 1.25));
+      t.shade.push(0.34 * Math.pow(sn, 1.3));
       minX = Math.min(minX, X - sw * c, X);
       maxZ = Math.max(maxZ, zEnd);
       X -= sw * c;
@@ -214,7 +197,7 @@ function buildTurn(dir: "fwd" | "back", W: number): Turn {
     }
     foldX.push(minX);
     lift.push(maxZ);
-    tilt.push(-2.4 * Math.sin(Math.PI * Math.min(1, Math.max(0, P))));
+    tilt.push(-2 * Math.sin(Math.PI * Math.min(1, Math.max(0, P))));
   }
   return { strips, foldX, lift, tilt };
 }
@@ -239,7 +222,7 @@ function Curl({
   dir: "fwd" | "back";
   W: number;
   H: number;
-  face: (k: number) => React.ReactNode;
+  face: (k: number) => ReactNode;
 }) {
   const sw = W / STRIPS;
   const { anim, foldLeft, foldOpacity, tilt } = useMemo(() => {
@@ -256,7 +239,7 @@ function Curl({
     }));
     return {
       anim,
-      foldLeft: ip(turn.foldX.map((x) => x - 64)),
+      foldLeft: ip(turn.foldX.map((x) => x - 70)),
       foldOpacity: ip(turn.lift.map((z) => Math.min(1, z / 40) * 0.9)),
       tilt: p.interpolate({ inputRange, outputRange: turn.tilt.map((d) => d.toFixed(2) + "deg") }),
     };
@@ -264,15 +247,15 @@ function Curl({
 
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ translateX: W }, { rotate: tilt }, { translateX: -W }] }]}>
-      <Animated.View style={{ position: "absolute", top: 0, width: 64, height: H, left: foldLeft, opacity: foldOpacity }}>
-        <Svg width={64} height={H}>
+      <Animated.View style={{ position: "absolute", top: 0, width: 70, height: H, left: foldLeft, opacity: foldOpacity }}>
+        <Svg width={70} height={H}>
           <Defs>
             <LinearGradient id="cast" x1="0" y1="0" x2="1" y2="0">
               <Stop offset="0" stopColor="#000" stopOpacity={0} />
-              <Stop offset="1" stopColor="#000" stopOpacity={0.34} />
+              <Stop offset="1" stopColor="#000" stopOpacity={0.3} />
             </LinearGradient>
           </Defs>
-          <Rect x={0} y={0} width={64} height={H} fill="url(#cast)" />
+          <Rect x={0} y={0} width={70} height={H} fill="url(#cast)" />
         </Svg>
       </Animated.View>
       {anim.map((a, k) => (
@@ -306,46 +289,50 @@ function Curl({
   );
 }
 
+// The book: page 0 is the contents page, then the pages of one service, full screen.
 export function BookReader({
   parts,
   startPart,
   size,
-  english,
+  contents,
   onPart,
+  onCenterTap,
 }: {
-  parts: Part[];
+  parts: Part[] | null;
   startPart: number;
   size: number;
-  english: boolean;
+  contents: ReactNode;
   onPart: (part: number) => void;
+  onCenterTap: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [box, setBox] = useState({ w: 0, h: 0 });
   const onBox = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
-  const pageW = Math.max(0, Math.min(box.w - 36, 560));
-  const pageH = Math.max(0, box.h - 24);
-  const textW = pageW - PAD_X * 2;
-  const H = pageH - PAD_TOP - PAD_BOTTOM;
+  const dim: Dim = { w: box.w, h: box.h, top: insets.top + 26, bottom: insets.bottom + 54 };
+  const textW = box.w - PAD_X * 2;
+  const H = box.h - dim.top - dim.bottom;
 
-  const items = useMemo(() => buildItems(parts, english), [parts, english]);
+  const items = useMemo(() => (parts ? buildItems(parts) : []), [parts]);
   const [heights, setHeights] = useState<number[]>([]);
   const [cur, setCur] = useState(0);
   const target = useRef(startPart);
   const jumped = useRef(false);
-  const ready = pageW > 0 && H > 100;
+  const ready = box.w > 0 && H > 100;
 
-  // Any change to text size, translation or page size means re-measuring from the top.
-  const sig = `${size}|${english}|${Math.round(textW)}|${Math.round(H)}|${items.length}`;
+  const sig = `${size}|${Math.round(textW)}|${Math.round(H)}|${items.length}`;
   useEffect(() => {
     setHeights([]);
-    jumped.current = false;
+    jumped.current = !parts;
   }, [sig]);
 
-  const complete = heights.length === items.length && items.length > 0;
-  const pages = useMemo(() => (ready ? pack(items, heights, H, complete) : []), [ready, items, heights, H, complete]);
+  const complete = heights.length === items.length;
+  const text = useMemo(() => (ready && items.length ? pack(items, heights, H, complete) : []), [ready, items, heights, H, complete]);
+  // page 0 = contents; text pages follow
+  const count = 1 + text.length;
 
   // Measure the next chunk off screen; the book is usable as soon as the first pages exist.
   const start = heights.length;
-  const chunk = ready ? items.slice(start, start + CHUNK) : [];
+  const chunk = ready && start < items.length ? items.slice(start, start + CHUNK) : [];
   const buf = useRef<number[]>([]);
   const chunkKey = `${sig}|${start}`;
   const keyRef = useRef(chunkKey);
@@ -365,23 +352,24 @@ export function BookReader({
     }
   };
 
+  // Open on the section that was being read.
   useEffect(() => {
-    if (jumped.current || !pages.length) return;
+    if (jumped.current || !text.length) return;
     const ti = items.findIndex((it) => it.k === "title" && it.part === target.current);
-    const pi = ti < 0 ? 0 : pages.findIndex((p) => p.idx.includes(ti));
+    const pi = ti < 0 ? 0 : text.findIndex((p) => p.idx.includes(ti));
     if (pi >= 0) {
       jumped.current = true;
-      setCur(pi);
+      setCur(pi + 1);
     }
-  }, [pages, items]);
+  }, [text, items]);
 
   useEffect(() => {
-    const p = pages[cur];
+    const p = cur > 0 ? text[cur - 1] : undefined;
     if (p && jumped.current) {
       target.current = p.part;
       onPart(p.part);
     }
-  }, [cur, pages]);
+  }, [cur, text]);
 
   // ---- turning ----
   const p = useRef(new Animated.Value(0)).current;
@@ -392,11 +380,10 @@ export function BookReader({
   }, [p]);
   const [flip, setFlip] = useState<null | "fwd" | "back">(null);
   const flipRef = useRef<null | "fwd" | "back">(null);
-  const live = useRef({ cur: 0, count: 0, w: 0 });
-  live.current = { cur, count: pages.length, w: pageW };
+  const live = useRef({ cur: 0, count: 1, w: 0 });
+  live.current = { cur, count, w: box.w };
 
-  const canGo = (dir: "fwd" | "back") =>
-    dir === "fwd" ? live.current.cur < live.current.count - 1 : live.current.cur > 0;
+  const canGo = (dir: "fwd" | "back") => (dir === "fwd" ? live.current.cur < live.current.count - 1 : live.current.cur > 0);
 
   const settle = useCallback(
     (dir: "fwd" | "back", to: 0 | 1) => {
@@ -450,91 +437,49 @@ export function BookReader({
     }),
   ).current;
 
-  const face = (index: number) => (
-    <Face page={pages[index]} items={items} size={size} english={english} number={index + 1} w={pageW} h={pageH} />
-  );
+  const face = (index: number, spine = true) =>
+    index === 0 ? (
+      <Face items={items} size={size} number={0} dim={dim} contents={contents} spine={spine} />
+    ) : (
+      <Face page={text[index - 1]} items={items} size={size} number={index} dim={dim} spine={spine} />
+    );
 
   const base = flip === "fwd" ? cur + 1 : cur;
   const top = flip === "fwd" ? cur : flip === "back" ? cur - 1 : -1;
-  const curlFace = useCallback(
-    (k: number) => (
-      <Face page={pages[top]} items={items} size={size} english={english} number={top + 1} w={pageW} h={pageH} spine={k <= 1} />
-    ),
-    [pages, top, items, size, english, pageW, pageH],
-  );
-
-  const total = complete ? pages.length : 0;
+  const curlFace = useCallback((k: number) => face(top, k <= 1), [top, text, items, size, dim.w, dim.h, dim.top, dim.bottom, contents]);
 
   return (
-    <View style={s.root}>
-      <View style={s.stage} onLayout={onBox} {...pan.panHandlers}>
-        {ready && pages.length ? (
-          <View style={{ width: pageW, height: pageH }}>
-            <View style={[s.edge, { width: pageW, height: pageH, left: -5 }]} />
-            <View style={[s.edge, { width: pageW, height: pageH, left: -2.5 }]} />
-            {base >= 0 && base < pages.length ? <View style={s.lift}>{face(base)}</View> : null}
-            {flip && top >= 0 && top < pages.length ? <Curl p={p} dir={flip} W={pageW} H={pageH} face={curlFace} /> : null}
-            <Pressable style={[s.tap, { left: 0 }]} onPress={() => go("fwd")} accessibilityLabel="Next page" />
-            <Pressable style={[s.tap, { right: 0 }]} onPress={() => go("back")} accessibilityLabel="Previous page" />
-          </View>
-        ) : (
-          <Text style={s.wait}>{ready ? "Setting the pages…" : ""}</Text>
-        )}
+    <View style={s.stage} onLayout={onBox} {...pan.panHandlers}>
+      {ready ? (
+        <View style={{ width: box.w, height: box.h }}>
+          {base >= 0 && base < count ? face(base) : null}
+          {flip && top >= 0 && top < count ? <Curl p={p} dir={flip} W={box.w} H={box.h} face={curlFace} /> : null}
+          <Pressable style={[s.tap, { left: 0, width: cur === 0 ? "14%" : "26%" }]} onPress={() => go("fwd")} accessibilityLabel="Next page" />
+          {cur > 0 ? <Pressable style={s.tapMid} onPress={onCenterTap} accessibilityLabel="Show controls" /> : null}
+          <Pressable style={[s.tap, { right: 0, width: cur === 0 ? "14%" : "26%" }]} onPress={() => go("back")} accessibilityLabel="Previous page" />
+        </View>
+      ) : null}
 
-        {ready && chunk.length ? (
-          <View key={chunkKey} pointerEvents="none" style={[s.measure, { width: textW }]}>
-            {chunk.map((it, i) => (
-              <View key={start + i} onLayout={(e) => onItem(chunkKey, i, e.nativeEvent.layout.height)}>
-                <Row item={it} size={size} english={english} />
-              </View>
-            ))}
-          </View>
-        ) : null}
-      </View>
-
-      <View style={s.nav}>
-        <Pressable onPress={() => go("fwd")} hitSlop={14} accessibilityLabel="Next page" style={cur >= pages.length - 1 && s.off}>
-          <Text style={s.arrow}>‹</Text>
-        </Pressable>
-        <Text style={s.pageNo}>
-          {pages.length ? heNum(cur + 1) : ""}
-          {total ? `   ·   ${cur + 1} / ${total}` : ""}
-        </Text>
-        <Pressable onPress={() => go("back")} hitSlop={14} accessibilityLabel="Previous page" style={cur <= 0 && s.off}>
-          <Text style={s.arrow}>›</Text>
-        </Pressable>
-      </View>
+      {ready && chunk.length ? (
+        <View key={chunkKey} pointerEvents="none" style={[s.measure, { width: textW }]}>
+          {chunk.map((it, i) => (
+            <View key={start + i} onLayout={(e) => onItem(chunkKey, i, e.nativeEvent.layout.height)}>
+              <Row item={it} size={size} />
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1 },
-  stage: { flex: 1, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  wait: { fontFamily: F.he, color: K.mute, fontSize: 16 },
-  edge: { position: "absolute", top: 3, backgroundColor: K.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: "#B9BFC9", borderTopLeftRadius: 3, borderBottomLeftRadius: 3 },
-  lift: {
-    ...StyleSheet.absoluteFill,
-    shadowColor: "#1A2233",
-    shadowOpacity: 0.28,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-  },
-  tap: { position: "absolute", top: 0, bottom: 0, width: "22%" },
+  stage: { flex: 1, backgroundColor: K.paper, overflow: "hidden" },
+  tap: { position: "absolute", top: 0, bottom: 0, width: "26%" },
+  tapMid: { position: "absolute", top: 0, bottom: 0, left: "26%", right: "26%" },
   clip: { ...StyleSheet.absoluteFill, overflow: "hidden" },
-  paper: { backgroundColor: K.paper, borderTopLeftRadius: 3, borderBottomLeftRadius: 3, overflow: "hidden" },
-  running: { fontFamily: F.he, fontSize: 13, color: K.mute, textAlign: "center", paddingTop: 20, paddingHorizontal: PAD_X },
-  number: { position: "absolute", bottom: 17, left: 0, right: 0, textAlign: "center", fontFamily: F.he, fontSize: 14, color: K.mute },
+  number: { position: "absolute", left: 0, right: 0, textAlign: "center", fontFamily: F.he, fontSize: 14, color: K.mute },
   measure: { position: "absolute", top: 0, left: 0, opacity: 0 },
-  titleWrap: { alignItems: "center", paddingTop: 20, paddingBottom: 12 },
-  titleHe: { fontFamily: F.he, color: K.rubric, textAlign: "center" },
-  titleEn: { fontFamily: F.semi, fontSize: 11, letterSpacing: 1.6, color: K.mute, textTransform: "uppercase", marginTop: 3 },
-  rule1: { width: 96, height: 1, backgroundColor: K.rubric, marginTop: 9, opacity: 0.8 },
-  rule2: { width: 96, height: 1, backgroundColor: K.rubric, marginTop: 2, opacity: 0.8 },
+  title: { fontFamily: F.heBold, color: K.ink, textAlign: "center" },
   he: { fontFamily: F.he, color: K.ink, textAlign: "justify", writingDirection: "rtl" },
-  en: { fontFamily: F.reg, fontSize: 13.5, lineHeight: 19, color: "#5B616B" },
-  nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 28, paddingBottom: 12 },
-  arrow: { fontFamily: F.reg, fontSize: 40, lineHeight: 42, color: "#6B7280" },
-  pageNo: { fontFamily: F.he, fontSize: 15, color: "#6B7280" },
-  off: { opacity: 0.25 },
 });

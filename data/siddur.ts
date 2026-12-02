@@ -31,9 +31,9 @@ export function book(n: Nusach): Book {
   return require("./siddur/ashkenaz.json");
 }
 
-export interface SiddurPrefs { nusach: Nusach; size: number; english: boolean; place: Record<string, number> }
+export interface SiddurPrefs { nusach: Nusach; size: number; service?: string; place: Record<string, number> }
 const KEY = "gnevents.siddur";
-let state: SiddurPrefs = { nusach: "ashkenaz", size: 24, english: false, place: {} };
+let state: SiddurPrefs = { nusach: "ashkenaz", size: 24, place: {} };
 const subs = new Set<(s: SiddurPrefs) => void>();
 const loading = AsyncStorage.getItem(KEY)
   .then((v) => {

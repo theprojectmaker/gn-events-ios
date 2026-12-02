@@ -19,17 +19,16 @@ export const F = {
   wide: "Unbounded_700Bold",
   wideX: "Unbounded_800ExtraBold",
   he: "FrankRuhlLibre_500Medium",
+  heBold: "FrankRuhlLibre_700Bold",
 };
 
 export const R = { card: 24, pill: 999 };
 
-// The Siddur is a printed book, not part of the app's dark look: white pages, black ink, rubric red.
+// The Siddur is a printed book, not part of the app dark look: plain paper, black ink.
 export const BOOK = {
-  bg: "#E4E8EE",
-  paper: "#FFFFFF",
-  back: "#E9ECF0",
-  ink: "#141414",
-  mute: "#7A7F88",
-  rubric: "#8E1B1B",
-  rule: "#CDD2DA",
+  paper: "#FAF8F2",
+  back: "#EDEBE4",
+  ink: "#17140F",
+  mute: "#8A857A",
+  rule: "#D9D5CA",
 };
