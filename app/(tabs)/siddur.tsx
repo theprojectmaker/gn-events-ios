@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, AppState, Easing, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, AppState, Dimensions, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookPart, BookReader } from "../../components/BookReader";
 import { Masthead } from "../../components/Masthead";
-import { Segments } from "../../components/Segments";
 import { chanukahCandlesNow, currentPrayer, hallelToday } from "../../data/prayer";
 import { HE_SERVICE, NUSACHOT, book, savePlace, setSiddur, useSiddur } from "../../data/siddur";
 import { C, F, R } from "../../theme";
 
 const HANDLE = 52;
 const ROW = 56;
+const NUSACH_ROW = 64;
+const SIZE = 26;
 
 // The prayer for right now is the book. Everything else is in a panel at the bottom.
 export default function Siddur() {
-  const { nusach, size, place, loaded } = useSiddur();
+  const { nusach, place, loaded } = useSiddur();
   const insets = useSafeAreaInsets();
   const [now, setNow] = useState(() => new Date());
   const [picked, setPicked] = useState<string>();
@@ -50,42 +51,49 @@ export default function Siddur() {
     return true;
   });
 
-  const panelH = HANDLE + others.length * ROW + 10;
+  const panelH = HANDLE + NUSACH_ROW + others.length * ROW + 12;
   const h = useRef(new Animated.Value(HANDLE)).current;
   const toggle = (to: boolean) => {
     setOpen(to);
     Animated.timing(h, { toValue: to ? panelH : HANDLE, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   };
 
-  // leave room for the floating tab bar so it never covers the page
-  const barSpace = Math.max(insets.bottom, 12) + 8 + 68 + 12;
+  // Keep clear of the tab bar, wherever it sits: measure how much room is already below this screen.
+  const root = useRef<View>(null);
+  const [below, setBelow] = useState(0);
+  const measure = () =>
+    root.current?.measureInWindow((_x, y, _w, hh) => setBelow(Math.max(0, Dimensions.get("window").height - (y + hh))));
+  const need = Platform.OS === "web" ? Math.max(insets.bottom, 12) + 8 + 68 + 12 : insets.bottom + 49 + 16;
+  const reserve = Math.max(0, need - below);
+
   return (
-    <View style={s.screen}>
+    <View ref={root} onLayout={measure} style={s.screen}>
       <Masthead hebrew title="סידור" sub={`${HE_SERVICE[sv.id] ?? sv.label}${sv.id === current ? " · עכשיו" : ""}`} />
-      <View style={s.nusach}>
-        <Segments
-          hebrew
-          options={NUSACHOT.map((n) => n.label)}
-          value={NUSACHOT.find((n) => n.id === nusach)!.label}
-          onChange={(l) => setSiddur({ nusach: NUSACHOT.find((n) => n.label === l)!.id })}
-        />
-      </View>
-      <View style={[s.book, { marginBottom: barSpace + HANDLE + 10 }]}>
-        {loaded ? <BookReader
-          key={`${nusach}.${sv.id}`}
-          parts={parts}
-          cacheKey={`${nusach}.${sv.id}`}
-          startItem={place[`${nusach}.${sv.id}`] ?? 0}
-          size={size}
-          onItem={(i) => savePlace(`${nusach}.${sv.id}`, i)}
-        /> : null}
+      <View style={[s.book, { marginBottom: reserve + HANDLE + 14 }]}>
+        {loaded ? (
+          <BookReader
+            key={`${nusach}.${sv.id}`}
+            parts={parts}
+            cacheKey={`${nusach}.${sv.id}`}
+            startItem={place[`${nusach}.${sv.id}`] ?? 0}
+            size={SIZE}
+            onItem={(i) => savePlace(`${nusach}.${sv.id}`, i)}
+          />
+        ) : null}
       </View>
 
-      <Animated.View style={[s.panel, { bottom: barSpace, height: h }]}>
+      <Animated.View style={[s.panel, { bottom: reserve + 6, height: h }]}>
         <Pressable style={s.handle} onPress={() => toggle(!open)} accessibilityRole="button" accessibilityLabel="Other prayers">
           <View style={s.grab} />
           <Text style={s.handleText}>{open ? "סגור" : "תפילות נוספות"}</Text>
         </Pressable>
+        <View style={s.nusach}>
+          {NUSACHOT.map((n) => (
+            <Pressable key={n.id} style={[s.nTab, n.id === nusach && s.nTabOn]} onPress={() => setSiddur({ nusach: n.id })}>
+              <Text style={[s.nText, n.id === nusach && { color: "#000" }]}>{n.label}</Text>
+            </Pressable>
+          ))}
+        </View>
         {others.map((x) => (
           <Pressable
             key={x.id}
@@ -112,12 +120,15 @@ export default function Siddur() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  nusach: { paddingHorizontal: 16, paddingBottom: 12, alignItems: "flex-end" },
-  book: { flex: 1, marginHorizontal: 16 },
-  panel: { position: "absolute", left: 16, right: 16, backgroundColor: C.card, borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: C.line },
+  book: { flex: 1, marginHorizontal: 12 },
+  panel: { position: "absolute", left: 12, right: 12, backgroundColor: C.card, borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: C.line },
   handle: { height: HANDLE, alignItems: "center", justifyContent: "center" },
   grab: { width: 38, height: 4, borderRadius: 2, backgroundColor: C.line, marginBottom: 6 },
   handleText: { fontFamily: F.he, fontSize: 18, color: C.sub },
+  nusach: { height: NUSACH_ROW, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  nTab: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: R.pill, backgroundColor: "#182123" },
+  nTabOn: { backgroundColor: C.teal },
+  nText: { fontFamily: F.he, fontSize: 18, color: C.sub },
   row: { height: ROW, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   he: { fontFamily: F.he, fontSize: 24, color: C.ink },
   now: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 3 },

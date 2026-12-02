@@ -1,12 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { Part } from "../data/siddur";
 import { BOOK as K, F } from "../theme";
 
 const CHUNK = 80;
-const PAD_X = 30;
+const PAD_X = 28;
 const NATIVE = Platform.OS !== "web";
 
 export type BookPart = Part & { big?: boolean };
@@ -83,7 +83,7 @@ function pack(items: Item[], heights: number[], H: number, complete: boolean): P
   return pages;
 }
 
-function Row({ item, size }: { item: Item; size: number }) {
+function RowInner({ item, size }: { item: Item; size: number }) {
   if (item.k === "title") {
     return (
       <View style={{ alignItems: "center", paddingTop: item.big ? 40 : 22, paddingBottom: item.big ? 18 : 10 }}>
@@ -107,9 +107,11 @@ function Row({ item, size }: { item: Item; size: number }) {
   );
 }
 
+const Row = memo(RowInner);
+
 type Dim = { w: number; h: number; top: number; bottom: number };
 
-function Face({ page, items, size, number, dim }: { page?: Page; items: Item[]; size: number; number: number; dim: Dim }) {
+function FaceInner({ page, items, size, number, dim }: { page?: Page; items: Item[]; size: number; number: number; dim: Dim }) {
   const { w, h, top } = dim;
   return (
     <View style={{ width: w, height: h, backgroundColor: K.paper, overflow: "hidden" }}>
@@ -121,13 +123,15 @@ function Face({ page, items, size, number, dim }: { page?: Page; items: Item[]; 
   );
 }
 
+const Face = memo(FaceInner);
+
 // ---- the page turn ----
 // The leaf is cut into thin strips. A bend travels from the free edge (left) toward the spine
 // (right): strips behind it are folded back over the page, strips ahead are still flat. Each
 // strip's position, squash, lift and shade are laid out ahead of time for every point of the turn,
 // so the animation only slides one number and runs entirely on the native side.
-const STRIPS = 22;
-const SAMPLES = 80;
+const STRIPS = 16;
+const SAMPLES = 60;
 const BEND = 0.6;
 const EYE = 1500;
 
@@ -230,7 +234,9 @@ function Curl({ p, dir, W, H, face }: { p: Animated.Value; dir: "fwd" | "back"; 
           }}
         >
           <Animated.View style={[s.clip, { opacity: a.front }]}>
-            <View style={{ position: "absolute", top: 0, left: -(W - (k + 1) * sw), width: W, height: H }}>{face()}</View>
+            <View style={s.clip} shouldRasterizeIOS renderToHardwareTextureAndroid>
+              <View style={{ position: "absolute", top: 0, left: -(W - (k + 1) * sw), width: W, height: H }}>{face()}</View>
+            </View>
             <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: K.shade, opacity: a.shade }]} />
           </Animated.View>
           <Animated.View style={[s.clip, { opacity: a.back, backgroundColor: K.back }]}>
@@ -282,7 +288,7 @@ export function BookReader({
 }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const onBox = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
-  const dim: Dim = { w: box.w, h: box.h, top: 30, bottom: 50 };
+  const dim: Dim = { w: box.w, h: box.h, top: 34, bottom: 52 };
   const textW = box.w - PAD_X * 2;
   const H = box.h - dim.top - dim.bottom;
 
@@ -485,7 +491,7 @@ const s = StyleSheet.create({
   number: { position: "absolute", left: 0, right: 0, bottom: 14, textAlign: "center", fontFamily: F.he, fontSize: 14, color: K.mute },
   measure: { position: "absolute", top: 0, left: 0, opacity: 0 },
   title: { fontFamily: F.heBold, color: K.accent, textAlign: "center" },
-  he: { fontFamily: F.he, color: K.ink, textAlign: "justify", writingDirection: "rtl" },
+  he: { fontFamily: F.he, color: K.ink, textAlign: "right", writingDirection: "rtl" },
   hint: { position: "absolute", left: 0, right: 0, bottom: 90, alignItems: "center" },
   hintArrow: { fontFamily: F.bold, fontSize: 54, color: K.accent },
   hintText: { fontFamily: F.he, fontSize: 18, color: K.mute, marginTop: 2 },
