@@ -15,7 +15,16 @@ const NUSACH_ROW = 64;
 const SIZE = 26;
 
 // The prayer for right now is the book. Everything else is in a panel at the bottom.
+// Anything that goes wrong while building the screen is shown on the screen, never an empty page.
 export default function Siddur() {
+  return (
+    <SafeBook>
+      <SiddurBody />
+    </SafeBook>
+  );
+}
+
+function SiddurBody() {
   const { nusach, place, loaded } = useSiddur();
   const insets = useSafeAreaInsets();
   const [now, setNow] = useState(() => new Date());
