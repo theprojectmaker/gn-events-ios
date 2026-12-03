@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Image, LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Image, LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { Part } from "../data/siddur";
@@ -342,16 +342,28 @@ export function BookReader({
 }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const onBox = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
-  const dim: Dim = { w: box.w, h: box.h, top: 50, bottom: 56 };
-  const textW = box.w - PAD_X * 2;
-  const H = box.h - dim.top - dim.bottom;
+  // If the screen never reports its size (it has happened on a phone), fall back to the window's size.
+  const win = useWindowDimensions();
+  const [noBox, setNoBox] = useState(false);
+  useEffect(() => {
+    if (box.w > 0 && box.h > 100) {
+      setNoBox(false);
+      return;
+    }
+    const t = setTimeout(() => setNoBox(true), 2500);
+    return () => clearTimeout(t);
+  }, [box.w, box.h]);
+  const bx = box.w > 0 && box.h > 100 ? box : noBox ? { w: win.width, h: Math.max(320, win.height - 300) } : box;
+  const dim: Dim = { w: bx.w, h: bx.h, top: 50, bottom: 56 };
+  const textW = bx.w - PAD_X * 2;
+  const H = bx.h - dim.top - dim.bottom;
 
   const items = useMemo(() => buildItems(parts), [parts]);
   const [heights, setHeights] = useState<number[]>([]);
   const [cur, setCur] = useState(0);
   const [placed, setPlaced] = useState(false);
   const target = useRef(startItem);
-  const ready = box.w > 0 && H > 100;
+  const ready = bx.w > 0 && H > 100;
 
   // New text size or page size: forget the measurements, but come back to the same place.
   const sig = `${size}|${Math.round(textW)}|${Math.round(H)}|${items.length}`;
@@ -438,17 +450,17 @@ export function BookReader({
   const [flip, setFlip] = useState<null | "fwd" | "back">(null);
   const flipRef = useRef<null | "fwd" | "back">(null);
   const live = useRef({ cur: 0, count: 0, w: 0 });
-  live.current = { cur, count, w: box.w };
+  live.current = { cur, count, w: bx.w };
   // If the pages cannot be set within nine seconds, show the plain text instead of an empty screen.
   const [stuck, setStuck] = useState(false);
   useEffect(() => {
-    if (!ready || placed) {
+    if (placed) {
       setStuck(false);
       return;
     }
     const t = setTimeout(() => setStuck(true), 9000);
     return () => clearTimeout(t);
-  }, [ready, placed, sig]);
+  }, [placed, sig]);
   const [touched, setTouched] = useState(false);
   const [hint, setHint] = useState(false);
 
@@ -553,7 +565,13 @@ export function BookReader({
 
   if (stuck && !placed) {
     return (
-      <ScrollView style={s.stage} contentContainerStyle={{ paddingHorizontal: PAD_X, paddingTop: 40, paddingBottom: 80 }}>
+      <ScrollView
+        style={[s.stage, bx.h <= 100 && { flex: 0, height: Math.max(320, win.height - 300) }]}
+        contentContainerStyle={{ paddingHorizontal: PAD_X, paddingTop: 20, paddingBottom: 80 }}
+      >
+        <Text style={s.diag}>
+          {`עמוד ${Math.round(box.w)}×${Math.round(box.h)} · ${items.length} שורות · נמדדו ${heights.length}`}
+        </Text>
         {items.map((it, i) => (
           <Row key={i} item={it} size={size} />
         ))}
@@ -562,15 +580,15 @@ export function BookReader({
   }
 
   return (
-    <View style={[s.stage, flat && { borderRadius: 0 }]} onLayout={onBox} {...pan.panHandlers}>
+    <View style={[s.stage, flat && { borderRadius: 0 }, box.h <= 100 && noBox && { flex: 0, height: bx.h }]} onLayout={onBox} {...pan.panHandlers}>
       {ready && placed ? (
-        <View style={{ width: box.w, height: box.h }}>
+        <View style={{ width: bx.w, height: bx.h }}>
           {base >= 0 && base < count ? (
-            <View ref={faceRef} collapsable={false} style={{ width: box.w, height: box.h }}>
+            <View ref={faceRef} collapsable={false} style={{ width: bx.w, height: bx.h }}>
               {face(base)}
             </View>
           ) : null}
-          {flip && top >= 0 && top < count ? <Curl p={p} dir={flip} W={box.w} H={box.h} face={curlFace} uri={shots.current[top]} /> : null}
+          {flip && top >= 0 && top < count ? <Curl p={p} dir={flip} W={bx.w} H={bx.h} face={curlFace} uri={shots.current[top]} /> : null}
           <Pressable style={[s.tap, { left: 0 }]} onPress={() => go("fwd")} accessibilityLabel="Next page" />
           <Pressable style={[s.tap, { right: 0 }]} onPress={() => go("back")} accessibilityLabel="Previous page" />
           {hint && !flip ? <SwipeHint /> : null}
@@ -600,6 +618,7 @@ const s = StyleSheet.create({
   title: { fontFamily: F.heBold, color: K.accent, textAlign: "center" },
   he: { fontFamily: F.he, color: K.ink, textAlign: "right", writingDirection: "rtl" },
   bold: { fontFamily: F.heBold },
+  diag: { fontFamily: F.he, fontSize: 11, color: K.mute, textAlign: "center", paddingBottom: 10 },
   hint: { position: "absolute", left: 0, right: 0, bottom: 90, alignItems: "center" },
   hintArrow: { fontFamily: F.bold, fontSize: 54, color: K.accent },
   hintText: { fontFamily: F.he, fontSize: 18, color: K.mute, marginTop: 2 },
