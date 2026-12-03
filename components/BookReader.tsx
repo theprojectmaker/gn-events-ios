@@ -407,7 +407,8 @@ export function BookReader({
   // Open on the page that was being read; the page is not shown until it is found.
   useEffect(() => {
     if (placed || !count) return;
-    const want = target.current;
+    // a saved place past the end of the text (or stale) must never leave the book empty
+    const want = target.current < items.length ? target.current : 0;
     if (want <= 0) {
       setCur(0);
       setPlaced(true);
@@ -416,6 +417,9 @@ export function BookReader({
     const pi = text.findIndex((pg) => pg.idx[pg.idx.length - 1] >= want);
     if (pi >= 0 && (pi < count - 1 || complete)) {
       setCur(pi);
+      setPlaced(true);
+    } else if (pi < 0 && complete) {
+      setCur(0);
       setPlaced(true);
     }
   }, [text, placed, count, complete]);
