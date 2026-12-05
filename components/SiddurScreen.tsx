@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, AppState, Dimensions, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookPart, BookReader, heNum } from "./BookReader";
 import { SafeBook } from "./SafeBook";
@@ -9,13 +9,11 @@ import { chanukahCandlesNow, currentPrayer, hallelToday } from "../data/prayer";
 import { HE_SERVICE, NUSACHOT, book, savePlace, setSiddur, useSiddur } from "../data/siddur";
 import { BOOK as K, C, F, R } from "../theme";
 
-const HANDLE = 42;
-const ROW = 56;
-const NUSACH_ROW = 64;
 const SIZE = 26;
 
-// The prayer for right now is the book. Everything else is in a panel at the bottom.
-// Anything that goes wrong while building the screen is shown on the screen, never an empty page.
+type Open = null | { kind: "prayer"; id: string } | { kind: "mishnah" };
+
+// The tab opens on a menu: pick a prayer (the one for right now is first), or the day's Mishnah.
 export default function SiddurScreen() {
   return (
     <SafeBook>
@@ -28,20 +26,19 @@ function SiddurBody() {
   const { nusach, place, loaded } = useSiddur();
   const insets = useSafeAreaInsets();
   const [now, setNow] = useState(() => new Date());
-  const [picked, setPicked] = useState<string>();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<Open>(null);
   const stamp = useRef(Date.now());
 
-  // Two views: the prayers, and the day's Mishnah (the banner opens straight onto it).
+  // The Mishnah banner opens the tab straight onto the day's Mishnah.
   const { view: viewParam, n: viewTick } = useLocalSearchParams<{ view?: string; n?: string }>();
-  const [view, setView] = useState<"tefila" | "mishnayot">("tefila");
   useEffect(() => {
-    if (viewParam === "mishnayot") setView("mishnayot");
+    if (viewParam === "mishnayot") setOpen({ kind: "mishnah" });
   }, [viewParam, viewTick]);
+
   const [mishnah, setMishnah] = useState<DailyMishnah | null | undefined>(undefined);
   useEffect(() => {
-    if (view === "mishnayot" && !mishnah) loadMishnah().then(setMishnah);
-  }, [view]);
+    if (open?.kind === "mishnah" && !mishnah) loadMishnah().then(setMishnah);
+  }, [open?.kind]);
   const mParts = useMemo<BookPart[]>(
     () =>
       mishnah
@@ -62,13 +59,12 @@ function SiddurBody() {
     [mishnah],
   );
 
-  // Coming back to the app much later: go to the prayer for that time.
+  // Coming back to the app much later: refresh which prayer is "now".
   useEffect(() => {
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "active" && Date.now() - stamp.current > 30 * 60000) {
         stamp.current = Date.now();
         setNow(new Date());
-        setPicked(undefined);
       }
     });
     return () => sub.remove();
@@ -76,28 +72,16 @@ function SiddurBody() {
 
   const current = currentPrayer(now);
   const services = book(nusach).services;
-  const sv = services.find((x) => x.id === (picked ?? current)) ?? services[0];
-
-  const parts = useMemo<BookPart[]>(
-    () => [{ t: sv.label, ht: HE_SERVICE[sv.id] ?? sv.label, hs: "", es: "", lines: [], big: true }, ...sv.parts],
-    [nusach, sv.id],
-  );
-
-  // What can be prayed now besides the book: the other times of day, blessings, and holiday prayers.
-  const others = services.filter((x) => {
-    if (x.id === sv.id) return false;
-    if (x.id === "hallel") return hallelToday(now);
-    if (x.id === "chanukah") return chanukahCandlesNow(now);
-    if (x.id === "bedtime") return current === "arvit";
-    return true;
-  });
-
-  const panelH = HANDLE + NUSACH_ROW + others.length * ROW + 52;
-  const h = useRef(new Animated.Value(HANDLE)).current;
-  const toggle = (to: boolean) => {
-    setOpen(to);
-    Animated.timing(h, { toValue: to ? panelH : HANDLE, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  };
+  // What can be prayed now: the prayer for this time first, then the rest that apply today.
+  const list = useMemo(() => {
+    const shown = services.filter((x) => {
+      if (x.id === "hallel") return hallelToday(now);
+      if (x.id === "chanukah") return chanukahCandlesNow(now);
+      if (x.id === "bedtime") return current === "arvit";
+      return true;
+    });
+    return [...shown.filter((x) => x.id === current), ...shown.filter((x) => x.id !== current)];
+  }, [services, now, current]);
 
   // Keep clear of the tab bar, wherever it sits: measure how much room is already below this screen.
   const root = useRef<View>(null);
@@ -107,58 +91,73 @@ function SiddurBody() {
   const need = Platform.OS === "web" ? Math.max(insets.bottom, 12) + 8 + 68 + 12 : insets.bottom + 49 + 16;
   const reserve = Math.max(0, need - below);
 
-  const tefila = view === "tefila";
-  return (
-    <View ref={root} onLayout={measure} style={s.screen}>
-      <View style={[s.modes, { paddingTop: insets.top + 8 }]}>
-        {(["mishnayot", "tefila"] as const).map((v) => (
-          <Pressable key={v} onPress={() => setView(v)} hitSlop={8} accessibilityRole="button" accessibilityState={{ selected: view === v }}>
-            <Text style={[s.mode, view === v && s.modeOn]}>{v === "tefila" ? "תפילה" : "משניות"}</Text>
+  const sv = open?.kind === "prayer" ? services.find((x) => x.id === open.id) : undefined;
+  const parts = useMemo<BookPart[]>(
+    () => (sv ? [{ t: sv.label, ht: HE_SERVICE[sv.id] ?? sv.label, hs: "", es: "", lines: [], big: true }, ...sv.parts] : []),
+    [nusach, sv?.id],
+  );
+
+  // ---- the book ----
+  if (open) {
+    return (
+      <View ref={root} onLayout={measure} style={s.screen}>
+        <View style={[s.bar, { paddingTop: insets.top + 8 }]}>
+          <Pressable onPress={() => setOpen(null)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back to the menu">
+            <Text style={s.back}>‹ תפריט</Text>
           </Pressable>
-        ))}
-      </View>
-      <View style={[s.book, { marginBottom: tefila ? reserve + HANDLE : reserve }]}>
-        {!tefila ? (
-          mishnah ? (
-            <SafeBook><BookReader
-              key={`mishnah.${mishnah.date}`}
-              parts={mParts}
-              cacheKey={`mishnah.${mishnah.date}`}
-              startItem={0}
-              size={SIZE}
-              head="משנה יומית"
-              flat
-              onItem={() => {}}
-            /></SafeBook>
+          <Text style={s.barTitle}>{open.kind === "mishnah" ? "משנה יומית" : HE_SERVICE[open.id] ?? open.id}</Text>
+        </View>
+        <View style={[s.book, { marginBottom: reserve }]}>
+          {open.kind === "mishnah" ? (
+            mishnah ? (
+              <SafeBook>
+                <BookReader key={`mishnah.${mishnah.date}`} parts={mParts} cacheKey={`mishnah.${mishnah.date}`} startItem={0} size={SIZE} head="משנה יומית" flat onItem={() => {}} />
+              </SafeBook>
+            ) : (
+              <View style={s.msg}>
+                <Text style={s.msgText}>{mishnah === null ? "לא ניתן לטעון את המשנה. בדקו חיבור לאינטרנט." : "טוען…"}</Text>
+                {mishnah === null ? (
+                  <Pressable
+                    onPress={() => {
+                      setMishnah(undefined);
+                      loadMishnah().then(setMishnah);
+                    }}
+                    style={s.retry}
+                  >
+                    <Text style={s.retryText}>נסו שוב</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            )
+          ) : loaded && sv ? (
+            <SafeBook>
+              <BookReader
+                key={`${nusach}.${sv.id}`}
+                parts={parts}
+                cacheKey={`${nusach}.${sv.id}`}
+                startItem={place[`${nusach}.${sv.id}.v2`] ?? 0}
+                size={SIZE}
+                head={`${HE_SERVICE[sv.id] ?? sv.label} · ${NUSACHOT.find((n) => n.id === nusach)?.label ?? ""}`}
+                flat
+                onItem={(i) => savePlace(`${nusach}.${sv.id}.v2`, i)}
+              />
+            </SafeBook>
           ) : (
             <View style={s.msg}>
-              <Text style={s.msgText}>{mishnah === null ? "לא ניתן לטעון את המשנה. בדקו חיבור לאינטרנט." : "טוען…"}</Text>
-              {mishnah === null ? (
-                <Pressable onPress={() => { setMishnah(undefined); loadMishnah().then(setMishnah); }} style={s.retry}>
-                  <Text style={s.retryText}>נסו שוב</Text>
-                </Pressable>
-              ) : null}
+              <Text style={s.msgText}>טוען…</Text>
             </View>
-          )
-        ) : loaded ? (
-          <SafeBook><BookReader
-            key={`${nusach}.${sv.id}`}
-            parts={parts}
-            cacheKey={`${nusach}.${sv.id}`}
-            startItem={place[`${nusach}.${sv.id}.v2`] ?? 0}
-            size={SIZE}
-            head={`${HE_SERVICE[sv.id] ?? sv.label} · ${NUSACHOT.find((n) => n.id === nusach)!.label}`}
-            flat
-            onItem={(i) => savePlace(`${nusach}.${sv.id}.v2`, i)}
-          /></SafeBook>
-        ) : null}
+          )}
+        </View>
       </View>
+    );
+  }
 
-      {tefila ? (
-      <Animated.View style={[s.panel, open && s.panelOpen, { bottom: reserve, height: h }]}>
-        <Pressable style={s.handle} onPress={() => toggle(!open)} accessibilityRole="button" accessibilityLabel="Other prayers">
-          <Text style={s.handleText}>{open ? "סגור  ⌄" : "תפילות נוספות  ⌃"}</Text>
-        </Pressable>
+  // ---- the menu ----
+  return (
+    <View ref={root} onLayout={measure} style={s.screen}>
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: reserve + 24, paddingHorizontal: 18 }}>
+        <Text style={s.title}>סידור</Text>
+
         <View style={s.nusach}>
           {NUSACHOT.map((n) => (
             <Pressable key={n.id} style={[s.nTab, n.id === nusach && s.nTabOn]} onPress={() => setSiddur({ nusach: n.id })}>
@@ -166,53 +165,64 @@ function SiddurBody() {
             </Pressable>
           ))}
         </View>
-        {others.map((x) => (
-          <Pressable
-            key={x.id}
-            style={s.row}
-            onPress={() => {
-              setPicked(x.id);
-              toggle(false);
-            }}
-          >
-            {x.id === current ? (
-              <View style={s.now}>
-                <Text style={s.nowText}>עכשיו</Text>
-              </View>
-            ) : (
-              <View />
-            )}
-            <Text style={s.he}>{HE_SERVICE[x.id] ?? x.label}</Text>
+
+        <Text style={s.section}>תפילות</Text>
+        <View style={s.card}>
+          {list.map((x, i) => (
+            <Pressable
+              key={x.id}
+              style={[s.row, i > 0 && s.rowLine]}
+              onPress={() => setOpen({ kind: "prayer", id: x.id })}
+              accessibilityRole="button"
+            >
+              {x.id === current ? (
+                <View style={s.now}>
+                  <Text style={s.nowText}>עכשיו</Text>
+                </View>
+              ) : (
+                <Text style={s.chev}>‹</Text>
+              )}
+              <Text style={s.he}>{HE_SERVICE[x.id] ?? x.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={s.section}>לימוד</Text>
+        <View style={s.card}>
+          <Pressable style={s.row} onPress={() => setOpen({ kind: "mishnah" })} accessibilityRole="button">
+            <Text style={s.chev}>‹</Text>
+            <Text style={s.he}>משנה יומית</Text>
           </Pressable>
-        ))}
+        </View>
+
         <Text style={s.credit}>הטקסט מבוסס על ספריא, באמצעות OnlineSiddur.com, בהרשאה</Text>
-      </Animated.View>
-      ) : null}
+      </ScrollView>
     </View>
   );
 }
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: K.paper },
-  modes: { flexDirection: "row", justifyContent: "flex-end", gap: 22, paddingHorizontal: 22, paddingBottom: 6, backgroundColor: K.paper },
-  mode: { fontFamily: F.he, fontSize: 19, color: C.sub, paddingBottom: 3, borderBottomWidth: 2, borderBottomColor: "transparent" },
-  modeOn: { color: C.ink, borderBottomColor: C.teal },
+  bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 22, paddingBottom: 8, backgroundColor: K.paper },
+  back: { fontFamily: F.he, fontSize: 19, color: C.teal },
+  barTitle: { fontFamily: F.he, fontSize: 19, color: C.ink },
+  book: { flex: 1 },
+  title: { fontFamily: F.heBold, fontSize: 42, color: C.ink, textAlign: "right", marginBottom: 18 },
+  nusach: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, marginBottom: 6 },
+  nTab: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: R.pill, backgroundColor: "#182123" },
+  nTabOn: { backgroundColor: C.teal },
+  nText: { fontFamily: F.he, fontSize: 18, color: C.sub },
+  section: { fontFamily: F.he, fontSize: 15, color: C.sub, textAlign: "right", marginTop: 24, marginBottom: 8, paddingHorizontal: 6 },
+  card: { backgroundColor: "#141C1E", borderRadius: 22, borderWidth: 1, borderColor: C.line, overflow: "hidden" },
+  row: { minHeight: 64, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 22 },
+  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  he: { fontFamily: F.he, fontSize: 25, color: C.ink },
+  chev: { fontFamily: F.he, fontSize: 26, color: C.sub },
+  now: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 3 },
+  nowText: { fontFamily: F.he, fontSize: 14, color: "#000" },
+  credit: { fontFamily: F.he, fontSize: 12, color: C.sub, textAlign: "center", marginTop: 28 },
   msg: { flex: 1, borderRadius: 26, backgroundColor: C.card, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 },
   msgText: { fontFamily: F.he, fontSize: 18, color: C.sub, textAlign: "center" },
   retry: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 20, paddingVertical: 9 },
   retryText: { fontFamily: F.he, fontSize: 17, color: "#000" },
-  book: { flex: 1 },
-  panel: { position: "absolute", left: 0, right: 0, overflow: "hidden", backgroundColor: K.paper },
-  panelOpen: { left: 10, right: 10, backgroundColor: "#141C1E", borderRadius: 26, borderWidth: 1, borderColor: C.line },
-  handle: { height: HANDLE, alignItems: "center", justifyContent: "center" },
-  handleText: { fontFamily: F.he, fontSize: 15, color: C.sub },
-  nusach: { height: NUSACH_ROW, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  nTab: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: R.pill, backgroundColor: "#182123" },
-  nTabOn: { backgroundColor: C.teal },
-  nText: { fontFamily: F.he, fontSize: 18, color: C.sub },
-  row: { height: ROW, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  he: { fontFamily: F.he, fontSize: 24, color: C.ink },
-  credit: { fontFamily: F.he, fontSize: 12, color: C.sub, textAlign: "center", paddingTop: 14 },
-  now: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 3 },
-  nowText: { fontFamily: F.he, fontSize: 14, color: "#000" },
 });
