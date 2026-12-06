@@ -66,7 +66,8 @@ export function ScrollReader({
     });
     return out;
   }, [parts]);
-  const start = Math.min(Math.max(0, startItem), Math.max(0, items.length - 1));
+  // Read the saved place once. Later saves must not move the list while someone is scrolling.
+  const [start] = useState(() => Math.min(Math.max(0, startItem), Math.max(0, items.length - 1)));
   const list = useRef<FlatList<Item>>(null);
   const [placed, setPlaced] = useState(start === 0);
   const save = useRef(onItem);
@@ -84,10 +85,23 @@ export function ScrollReader({
     return () => clearTimeout(t);
   }, [start]);
 
+  // Remember the top line, but only write it once scrolling has settled.
+  const top = useRef(start);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onView = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const first = viewableItems.find((v) => v.isViewable && v.index != null);
-    if (first?.index != null) save.current(first.index);
+    if (first?.index == null || first.index === top.current) return;
+    top.current = first.index;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => save.current(top.current), 1200);
   }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+      save.current(top.current);
+    },
+    []
+  );
 
   const render = useCallback(({ item }: { item: Item }) => <Row item={item} size={size} ltr={ltr} />, [size, ltr]);
 
@@ -102,10 +116,11 @@ export function ScrollReader({
         renderItem={render}
         keyExtractor={(i) => i.key}
         initialNumToRender={Math.min(items.length, start + 20)}
-        maxToRenderPerBatch={30}
-        windowSize={11}
+        maxToRenderPerBatch={20}
+        updateCellsBatchingPeriod={30}
+        windowSize={21}
         onViewableItemsChanged={onView}
-        viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
+        viewabilityConfig={VIEW}
         onScrollToIndexFailed={(e) => {
           list.current?.scrollToOffset({ offset: e.averageItemLength * e.index, animated: false });
           setTimeout(() => list.current?.scrollToIndex({ index: e.index, animated: false }), 120);
@@ -114,10 +129,13 @@ export function ScrollReader({
         style={{ opacity: placed ? 1 : 0 }}
         showsVerticalScrollIndicator
         indicatorStyle="white"
+        decelerationRate="normal"
       />
     </View>
   );
 }
+
+const VIEW = { itemVisiblePercentThreshold: 50, minimumViewTime: 250 };
 
 const s = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: K.paper },
