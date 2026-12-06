@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, AppState, Easing, PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isoDay } from "../data/posts";
+import { getPrefs, prefsReady } from "../data/prefs";
 import { DailyMishnah, loadMishnah, previewOf, titleOf } from "../data/mishnah";
 import { C, F } from "../theme";
 import { Glass } from "./Glass";
@@ -39,6 +40,8 @@ export function MishnahBanner() {
 
   const show = useCallback(async () => {
     const today = isoDay(new Date());
+    await prefsReady;
+    if (!getPrefs().mishnahBanner) return;
     if ((await AsyncStorage.getItem(SEEN).catch(() => null)) === today) return;
     const got = await loadMishnah(today);
     if (!got) return;

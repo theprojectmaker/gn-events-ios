@@ -2,8 +2,8 @@
 // Storage is one KV namespace: "index" holds the post list, "img:<id>" holds each poster picture.
 const CORS = {
   "access-control-allow-origin": "*",
-  "access-control-allow-headers": "content-type,x-admin",
-  "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
+  "access-control-allow-headers": "content-type,x-admin,x-account",
+  "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
 };
 const J = (d, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS } });
@@ -21,6 +21,14 @@ function same(a, b) {
   return r === 0;
 }
 
+// Accounts live on the phone as an id plus a secret token; the server keeps only a hash of the token.
+async function sha(s) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const pub = (a) => ({ id: a.id, name: a.name, email: a.email, phone: a.phone, org: a.org, role: a.role, app: a.app, createdAt: a.createdAt });
+
 export async function onRequest({ request, env, params }) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const path = (params.path || []).join("/");
@@ -29,11 +37,109 @@ export async function onRequest({ request, env, params }) {
 
   const load = async () => JSON.parse((await env.KV.get("index")) || "[]");
   const save = (list) => env.KV.put("index", JSON.stringify(list));
+  const getAcct = async () => {
+    const h = request.headers.get("x-account") || "";
+    const [id, token] = h.split(".");
+    if (!id || !token || !/^[a-z0-9]{16}$/.test(id)) return null;
+    const a = JSON.parse((await env.KV.get(`acct:${id}`)) || "null");
+    return a && same(a.tokenHash, await sha(token)) ? a : null;
+  };
+  const putAcct = (a) => env.KV.put(`acct:${a.id}`, JSON.stringify(a));
+  const apps = async () => JSON.parse((await env.KV.get("apps")) || "[]");
+  const ipDay = async (kind, max) => {
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
+    const k = `rl:${kind}:${ip}:${new Date().toISOString().slice(0, 10)}`;
+    const used = Number((await env.KV.get(k)) || 0);
+    if (used >= max) return false;
+    await env.KV.put(k, String(used + 1), { expirationTtl: 172800 });
+    return true;
+  };
 
   try {
     if (path === "posts" && method === "GET") {
       const list = await load();
       return J(list.filter((p) => p.status === "live" || (admin && p.status === "pending")));
+    }
+
+    // ---- accounts ----
+    if (path === "account" && method === "POST") {
+      if (!(await ipDay("acct", 6))) return J({ error: "Too many new accounts from here today." }, 429);
+      const b = await request.json().catch(() => null);
+      const name = str(b?.name, 60);
+      const email = str(b?.email, 120).toLowerCase();
+      if (!name) return J({ error: "Add your name" }, 400);
+      if (!EMAIL.test(email)) return J({ error: "That email doesn't look right" }, 400);
+      const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+      const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+      const a = { id, name, email, phone: str(b?.phone, 30) || undefined, role: "member", createdAt: new Date().toISOString(), tokenHash: await sha(token) };
+      await putAcct(a);
+      return J({ account: pub(a), key: `${id}.${token}` }, 201);
+    }
+    if (path === "account") {
+      const a = await getAcct();
+      if (!a) return J({ error: "Signed out" }, 401);
+      if (method === "GET") return J({ account: pub(a) });
+      if (method === "PUT") {
+        const b = await request.json().catch(() => ({}));
+        if (b.name !== undefined) a.name = str(b.name, 60) || a.name;
+        if (b.email !== undefined) {
+          const e = str(b.email, 120).toLowerCase();
+          if (!EMAIL.test(e)) return J({ error: "That email doesn't look right" }, 400);
+          a.email = e;
+        }
+        if (b.phone !== undefined) a.phone = str(b.phone, 30) || undefined;
+        await putAcct(a);
+        return J({ account: pub(a) });
+      }
+      if (method === "DELETE") {
+        await env.KV.delete(`acct:${a.id}`);
+        await env.KV.put("apps", JSON.stringify((await apps()).filter((x) => x !== a.id)));
+        return J({ ok: true });
+      }
+    }
+    if (path === "apply" && method === "POST") {
+      const a = await getAcct();
+      if (!a) return J({ error: "Make an account first" }, 401);
+      if (a.role === "poster") return J({ account: pub(a) });
+      const b = await request.json().catch(() => null);
+      const org = str(b?.org, 100);
+      const reason = str(b?.reason, 800);
+      if (!org) return J({ error: "Say who you post for (a shul, school, group, or yourself)" }, 400);
+      if (!reason) return J({ error: "Tell the admins what you'd post" }, 400);
+      a.org = org;
+      if (b?.phone) a.phone = str(b.phone, 30);
+      a.app = { org, role: str(b?.role, 60) || undefined, reason, status: "pending", at: new Date().toISOString() };
+      await putAcct(a);
+      const list = (await apps()).filter((x) => x !== a.id);
+      list.unshift(a.id);
+      await env.KV.put("apps", JSON.stringify(list.slice(0, 300)));
+      return J({ account: pub(a) });
+    }
+    if (path === "mine" && method === "GET") {
+      const a = await getAcct();
+      if (!a) return J({ error: "Signed out" }, 401);
+      return J((await load()).filter((p) => p.by === a.id));
+    }
+    if (path === "admin/applications" && method === "GET") {
+      if (!admin) return J({ error: "Admin only" }, 401);
+      const out = [];
+      for (const id of await apps()) {
+        const a = JSON.parse((await env.KV.get(`acct:${id}`)) || "null");
+        if (a?.app) out.push(pub(a));
+      }
+      return J(out);
+    }
+    const decide = /^admin\/applications\/([a-z0-9]{16})\/(approve|deny|revoke)$/.exec(path);
+    if (decide && method === "POST") {
+      if (!admin) return J({ error: "Admin only" }, 401);
+      const a = JSON.parse((await env.KV.get(`acct:${decide[1]}`)) || "null");
+      if (!a) return J({ error: "Not found" }, 404);
+      const b = await request.json().catch(() => ({}));
+      const ok = decide[2] === "approve";
+      a.role = ok ? "poster" : "member";
+      a.app = { ...(a.app || {}), status: ok ? "approved" : decide[2] === "revoke" ? "revoked" : "denied", note: str(b?.note, 300) || undefined, decidedAt: new Date().toISOString() };
+      await putAcct(a);
+      return J(pub(a));
     }
 
     if (path === "admin/check") return J({ ok: admin }, admin ? 200 : 401);
@@ -45,6 +151,8 @@ export async function onRequest({ request, env, params }) {
       const used = Number((await env.KV.get(rlKey)) || 0);
       if (!admin && used >= PER_IP_PER_DAY) return J({ error: "Too many posts today. Try again tomorrow." }, 429);
 
+      const acct = admin ? null : await getAcct();
+      if (!admin && acct?.role !== "poster") return J({ error: "Only approved posters can post. Apply in Settings." }, 403);
       const b = await request.json().catch(() => null);
       if (!b) return J({ error: "Bad request" }, 400);
       const title = str(b.title, 120);
@@ -81,7 +189,7 @@ export async function onRequest({ request, env, params }) {
         endDate,
         time: time || undefined,
         endTime: time ? str(b.endTime, 40) || undefined : undefined,
-        host: str(b.host, 120) || undefined,
+        host: str(b.host, 120) || acct?.org || undefined,
         cost: str(b.cost, 60) || undefined,
         signup: b.signup ? true : undefined,
         signupUrl: b.signup ? signupUrl || undefined : undefined,
@@ -92,6 +200,7 @@ export async function onRequest({ request, env, params }) {
         image,
         ratio: image && ratio > 0.2 && ratio < 5 ? ratio : undefined,
         source: "manual",
+        by: acct?.id,
         status: admin ? "live" : "pending",
         createdAt: new Date().toISOString(),
       };

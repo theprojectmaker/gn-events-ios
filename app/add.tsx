@@ -4,6 +4,7 @@ import { ReactNode, useState } from "react";
 import { ActivityIndicator, Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { DatePick } from "../components/DatePick";
 import { isoDay, PostKind } from "../data/posts";
+import { useAccount } from "../data/account";
 import { useStore } from "../data/store";
 import { C, F, R } from "../theme";
 
@@ -29,7 +30,8 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 );
 
 export default function Add() {
-  const { submit, admin, signIn, signOut } = useStore();
+  const { submit, admin } = useStore();
+  const { account, loaded } = useAccount();
   const [kind, setKind] = useState<PostKind>("event");
   const [image, setImage] = useState<{ uri: string; ratio: number; base64?: string } | undefined>();
   const [title, setTitle] = useState("");
@@ -50,8 +52,6 @@ export default function Add() {
   const [url, setUrl] = useState("");
   const [openPick, setOpenPick] = useState<"" | "start" | "end" | "by">("");
   const [busy, setBusy] = useState(false);
-  const [codeOpen, setCodeOpen] = useState(false);
-  const [code, setCode] = useState("");
 
   const event = kind === "event";
   const linkOk = (u: string) => !u.trim() || /^https?:\/\//i.test(u.trim());
@@ -108,18 +108,22 @@ export default function Add() {
     router.back();
   };
 
-  const tryCode = async () => {
-    const ok = await signIn(code);
-    if (ok) {
-      setCodeOpen(false);
-      setCode("");
-      tell("Signed in as admin", "New posts waiting for approval now show at the top of Home.");
-    } else tell("That code didn't work");
-  };
 
   const input = (v: string, set: (s: string) => void, placeholder: string, extra?: object) => (
     <TextInput placeholderTextColor={C.sub} style={s.input} placeholder={placeholder} value={v} onChangeText={set} {...extra} />
   );
+
+  if (loaded && !admin && account?.role !== "poster") {
+    return (
+      <View style={[s.scroll, { padding: 24, justifyContent: "center", gap: 14 }]}>
+        <Text style={[s.saveText, { color: C.ink, textAlign: "center" }]}>Posting is for approved posters</Text>
+        <Text style={s.hint}>Apply in Settings. Once an admin approves you, you can post from here.</Text>
+        <Pressable style={s.save} onPress={() => router.replace(account ? "/apply" : "/account?next=apply")}>
+          <Text style={s.saveText}>Apply to post</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={s.scroll} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
@@ -201,26 +205,10 @@ export default function Add() {
       </Section>
 
       <Pressable style={[s.save, (problems.length > 0 || busy) && { opacity: 0.45 }]} disabled={busy} onPress={save}>
-        {busy ? <ActivityIndicator color="#000" /> : <Text style={s.saveText}>{admin ? "Post it" : "Send for approval"}</Text>}
+        {busy ? <ActivityIndicator color="#000" /> : <Text style={s.saveText}>{admin ? "Post it" : "Send to admins"}</Text>}
       </Pressable>
-      <Text style={s.hint}>{problems[0] ?? (admin ? "You're an admin: your post goes live right away." : "Posts show up for everyone after an admin approves them.")}</Text>
+      <Text style={s.hint}>{problems[0] ?? (admin ? "You're an admin: your post goes live right away." : "An admin checks every post before it shows up for everyone.")}</Text>
 
-      {admin ? (
-        <Pressable onPress={signOut} style={s.adminLink}>
-          <Text style={s.small}>Sign out of admin</Text>
-        </Pressable>
-      ) : codeOpen ? (
-        <View style={s.pair}>
-          <TextInput placeholderTextColor={C.sub} style={[s.input, { flex: 1 }]} placeholder="Admin code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} secureTextEntry onSubmitEditing={tryCode} />
-          <Pressable style={s.codeBtn} onPress={tryCode}>
-            <Text style={s.saveText}>Go</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Pressable onPress={() => setCodeOpen(true)} style={s.adminLink}>
-          <Text style={s.small}>Admin sign-in</Text>
-        </Pressable>
-      )}
     </ScrollView>
   );
 }
@@ -245,8 +233,6 @@ const s = StyleSheet.create({
   pair: { flexDirection: "row", gap: 10 },
   save: { backgroundColor: C.teal, borderRadius: R.pill, paddingVertical: 15, alignItems: "center", marginTop: 14 },
   saveText: { fontFamily: F.black, fontSize: 17, color: "#000" },
-  hint: { fontFamily: F.reg, fontSize: 13, color: C.sub, textAlign: "center" },
-  adminLink: { alignSelf: "center", padding: 10, marginTop: 6 },
   small: { fontFamily: F.semi, fontSize: 14, color: C.deep },
-  codeBtn: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 22, justifyContent: "center" },
+  hint: { fontFamily: F.reg, fontSize: 13, color: C.sub, textAlign: "center" },
 });

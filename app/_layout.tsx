@@ -45,7 +45,12 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="post/[id]" options={{ title: "" }} />
-        <Stack.Screen name="add" options={{ title: "Add a post", presentation: "modal" }} />
+        <Stack.Screen name="add" options={{ title: "New post", presentation: "modal" }} />
+        <Stack.Screen name="settings" options={{ title: "Settings", headerBackTitle: "Back" }} />
+        <Stack.Screen name="account" options={{ title: "Account" }} />
+        <Stack.Screen name="apply" options={{ title: "Apply to post" }} />
+        <Stack.Screen name="mine" options={{ title: "My posts" }} />
+        <Stack.Screen name="review" options={{ title: "Posting applications" }} />
       </Stack>
       <MishnahBanner />
     </StoreProvider>

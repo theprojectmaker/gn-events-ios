@@ -1,9 +1,11 @@
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Link, router } from "expo-router";
+import { router } from "expo-router";
 import { useState } from "react";
 import { Board } from "../../components/Board";
 import { Masthead } from "../../components/Masthead";
 import { TodayCard } from "../../components/TodayCard";
+import { useAccount } from "../../data/account";
+import { usePrefs } from "../../data/prefs";
 import { useStore } from "../../data/store";
 import { isPast, kindOf } from "../../data/posts";
 import { markAnnouncementsSeen, useMissed } from "../../data/seen";
@@ -11,7 +13,11 @@ import { C, F } from "../../theme";
 
 export default function Home() {
   const { posts, ready, online, refresh, admin, approve, remove } = useStore();
+  const { account } = useAccount();
+  const prefs = usePrefs();
   const missed = useMissed();
+  const hour = new Date().getHours();
+  const hello = account ? `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, ${account.name.split(" ")[0]}` : "New in the group";
   const [pulling, setPulling] = useState(false);
   const [show, setShow] = useState<"all" | "event" | "announcement">("all");
   const live = posts.filter((p) => p.status !== "pending" && !isPast(p) && (show === "all" || kindOf(p) === show));
@@ -26,17 +32,10 @@ export default function Home() {
     <View style={s.screen}>
       <Masthead
         title="GN Events"
-        sub="New in the group"
-        right={
-          <Link href="/add" asChild>
-            <Pressable style={s.add} accessibilityRole="button" accessibilityLabel="Add a post">
-              <Text style={s.addText}>+</Text>
-            </Pressable>
-          </Link>
-        }
+        sub={hello}
       />
       <ScrollView contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={C.teal} />}>
-        {missed.length ? (
+        {prefs.missedBanner && missed.length ? (
           <View style={s.missed}>
             <View style={{ flex: 1 }}>
               <Text style={s.missedTitle}>
@@ -96,7 +95,7 @@ export default function Home() {
           <Board posts={newest} />
         ) : (
           <Text style={s.empty}>
-            {!ready ? "Loading..." : online ? (show === "all" ? "Nothing coming up. Tap + to post an event or announcement." : show === "event" ? "No upcoming events. Tap + to post one." : "No announcements right now.") : "Can't reach the flyers right now. Pull down to try again."}
+            {!ready ? "Loading..." : online ? (show === "all" ? "Nothing coming up right now." : show === "event" ? "No upcoming events." : "No announcements right now.") : "Can't reach the flyers right now. Pull down to try again."}
           </Text>
         )}
         {ready && !online && newest.length ? <Text style={s.empty}>Offline: showing the flyers saved on your phone.</Text> : null}
@@ -129,6 +128,4 @@ const s = StyleSheet.create({
   pBtns: { flexDirection: "row", gap: 8 },
   pBtn: { flex: 1, alignItems: "center", paddingVertical: 9, borderRadius: 999, backgroundColor: "#000" },
   pBtnText: { fontFamily: F.bold, fontSize: 14 },
-  add: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.teal, alignItems: "center", justifyContent: "center" },
-  addText: { fontFamily: F.bold, fontSize: 28, lineHeight: 30, color: "#000" },
 });

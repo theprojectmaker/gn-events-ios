@@ -3,14 +3,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookPart, heNum } from "./BookReader";
+import { SettingsButton } from "./Masthead";
 import { ScrollReader } from "./ScrollReader";
 import { SafeBook } from "./SafeBook";
 import { DailyMishnah, loadMishnah, titleOf } from "../data/mishnah";
 import { chanukahCandlesNow, currentPrayer, hallelToday } from "../data/prayer";
 import { HE_SERVICE, NUSACHOT, savePlace, setSiddur, useBook, useSiddur } from "../data/siddur";
+import { TEXT_SIZE, usePrefs } from "../data/prefs";
 import { BOOK as K, C, F, R } from "../theme";
 
-const SIZE = 26;
 
 type Open = null | { kind: "prayer"; id: string } | { kind: "mishnah" };
 
@@ -25,6 +26,7 @@ export default function SiddurScreen() {
 
 function SiddurBody() {
   const { nusach, place, loaded } = useSiddur();
+  const SIZE = TEXT_SIZE[usePrefs().textSize];
   const insets = useSafeAreaInsets();
   const [now, setNow] = useState(() => new Date());
   const [open, setOpen] = useState<Open>(null);
@@ -156,7 +158,10 @@ function SiddurBody() {
   return (
     <View ref={root} onLayout={measure} style={s.screen}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: reserve + 24, paddingHorizontal: 18 }}>
-        <Text style={s.title}>סידור</Text>
+        <View style={s.topRow}>
+          <SettingsButton />
+          <Text style={[s.title, { flex: 1, marginBottom: 0 }]}>סידור</Text>
+        </View>
 
         <View style={s.nusach}>
           {NUSACHOT.map((n) => (
@@ -212,6 +217,7 @@ function SiddurBody() {
 }
 
 const s = StyleSheet.create({
+  topRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 18 },
   screen: { flex: 1, backgroundColor: K.paper },
   bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 22, paddingBottom: 8, backgroundColor: K.paper },
   back: { fontFamily: F.he, fontSize: 19, color: C.teal },

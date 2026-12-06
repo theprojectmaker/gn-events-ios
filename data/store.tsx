@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
+import { accountKey } from "./account";
 import { Post } from "./posts";
 
 // Posts are shared: everyone sees the same feed from the GN Events server. A post someone sends is
@@ -24,6 +25,7 @@ type Store = {
   signOut: () => void;
   approve: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  api: (path: string, init?: RequestInit) => Promise<Response>; // sends the admin code / account key
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -36,7 +38,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [posts, setPosts] = useState<ServerPost[]>([]);
   const [code, setCode] = useState<string | null>(null);
 
-  const headers = useCallback((extra?: Record<string, string>) => ({ ...(code ? { "x-admin": code } : {}), ...extra }), [code]);
+  const headers = useCallback(
+    (extra?: Record<string, string>) => {
+      const k = accountKey();
+      return { ...(code ? { "x-admin": code } : {}), ...(k ? { "x-account": k } : {}), ...extra };
+    },
+    [code],
+  );
+  const api = useCallback((path: string, init?: RequestInit) => fetch(API + path, { ...init, headers: headers({ "content-type": "application/json" }) }), [headers]);
 
   const refresh = useCallback(async () => {
     try {
@@ -124,8 +133,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ ready, online, posts, refresh, submit, admin: !!code, signIn, signOut, approve, remove }),
-    [ready, online, posts, refresh, submit, code, signIn, signOut, approve, remove],
+    () => ({ ready, online, posts, refresh, submit, admin: !!code, signIn, signOut, approve, remove, api }),
+    [ready, online, posts, refresh, submit, code, signIn, signOut, approve, remove, api],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
