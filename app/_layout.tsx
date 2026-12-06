@@ -14,6 +14,8 @@ import { MissedSheet } from "../components/MissedSheet";
 import { useOtaUpdate } from "../data/ota";
 import "../data/siddur";
 import { topUpReminders } from "../data/reminders";
+import { refreshSiteWeek } from "../data/site";
+import { AppState } from "react-native";
 import { useEffect } from "react";
 import { StoreProvider } from "../data/store";
 import { C, F } from "../theme";
@@ -21,6 +23,12 @@ import { C, F } from "../theme";
 export default function RootLayout() {
   useOtaUpdate();
   useEffect(() => topUpReminders(), []);
+  // fresh times from gnzmanim.com every day
+  useEffect(() => {
+    refreshSiteWeek();
+    const sub = AppState.addEventListener("change", (st) => st === "active" && refreshSiteWeek());
+    return () => sub.remove();
+  }, []);
   const [loaded, fontError] = useFonts({
     Outfit_500Medium,
     Outfit_600SemiBold,
@@ -46,6 +54,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="post/[id]" options={{ title: "" }} />
+        <Stack.Screen name="shul/[slug]" options={{ title: "", headerBackTitle: "Back" }} />
         <Stack.Screen name="add" options={{ title: "New post", presentation: "modal" }} />
         <Stack.Screen name="settings" options={{ title: "Settings", headerBackTitle: "Back" }} />
         <Stack.Screen name="account" options={{ title: "Account" }} />

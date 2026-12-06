@@ -1,16 +1,21 @@
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { canRemind, remind, unremind, useReminderIds } from "../../data/reminders";
-import { places } from "../../data/schedule";
+import { isoDay, places } from "../../data/schedule";
+import { loadMinyanim, loadZmanim, siteDays, useSiteDay } from "../../data/site";
+import { DayStrip } from "../../components/DayStrip";
+import { ZmanimList } from "../../components/ZmanimList";
 import { Masthead } from "../../components/Masthead";
 import { RoofCard } from "../../components/RoofCard";
 import { Segments } from "../../components/Segments";
-import { currentPrayer, PrayerId } from "../../data/prayer";
+import { currentPrayer } from "../../data/prayer";
 import { Day, Kind, kindsOf, loadDay, Minyan } from "../../data/zmanim";
 import { C, F, R } from "../../theme";
 
-const LABEL: Record<Kind, string> = { shacharit: "Shacharit", mincha: "Mincha", arvit: "Arvit" };
-const KINDS: Kind[] = ["shacharit", "mincha", "arvit"];
+type View4 = Kind | "zmanim";
+const LABEL: Record<View4, string> = { shacharit: "Shacharit", mincha: "Mincha", arvit: "Arvit", zmanim: "Zmanim" };
+const KINDS: View4[] = ["shacharit", "mincha", "arvit", "zmanim"];
 
 function until(at: number, now: number) {
   const m = Math.max(0, Math.round((at - now) / 60000));
@@ -41,26 +46,42 @@ function act(m: Minyan, reminded: boolean) {
           },
     );
   }
+  if (p) buttons.push({ text: "All times at this shul", onPress: () => router.push(`/shul/${p.slug}`) });
   if (p?.address) buttons.push({ text: "Directions", onPress: () => Linking.openURL(`https://maps.apple.com/?daddr=${encodeURIComponent(p.address)}`) });
   if (p?.website) buttons.push({ text: "Shul website", onPress: () => Linking.openURL(p.website!) });
   buttons.push({ text: "Close", style: "cancel" });
   Alert.alert(m.shul, [p?.address, `${m.type} · ${m.time}${m.detail ? ` · ${m.detail}` : ""}`].filter(Boolean).join("\n"), buttons);
 }
 
+// "Mincha/Arvit" rows: Mincha with Maariv straight after it.
+const both = (m: Minyan) => kindsOf(m).length > 1;
 const split = (t: string) => [t.split(" ")[0], t.split(" ")[1] ?? ""];
 
 export default function MinyanTab() {
   const [day, setDay] = useState<Day | null>(null);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
-  const [seg, setSeg] = useState<PrayerId>(() => currentPrayer());
+  const params = useLocalSearchParams<{ view?: string; n?: string }>();
+  const [seg, setSeg] = useState<View4>(() => (params.view === "zmanim" ? "zmanim" : currentPrayer()));
+  const [tick, setTick] = useState(0);
+  const days = siteDays(new Date(now));
+  const [picked, setPicked] = useState(() => isoDay(new Date()));
   const reminders = useReminderIds();
+  const isToday = picked === days[0];
+  const dayList = useSiteDay(loadMinyanim, picked, tick);
+  const zList = useSiteDay(loadZmanim, picked, tick);
+  // "All zmanim" on Home opens this tab on the Zmanim view
+  const [seenN, setSeenN] = useState(params.n);
+  if (params.n !== seenN) {
+    setSeenN(params.n);
+    if (params.view === "zmanim") setSeg("zmanim");
+  }
 
   const load = useCallback(async () => {
     setBusy(true);
     const d = await loadDay();
     setDay(d);
-    if (d.tomorrow) setSeg("shacharit");
+    setTick((t) => t + 1);
     setNow(Date.now());
     setBusy(false);
   }, []);
@@ -71,21 +92,23 @@ export default function MinyanTab() {
     return () => clearInterval(t);
   }, [load]);
 
-  const all = day?.list ?? [];
-  const next = all.find((m) => m.at > now);
-  const rows = useMemo(() => all.filter((m) => kindsOf(m).includes(seg)), [all, seg]);
-  const nextInList = rows.find((m) => m.at > now);
+  const next = (day?.list ?? []).find((m) => m.at > now);
+  const all = useMemo(() => dayList?.data ?? [], [dayList]);
+  const rows = useMemo(() => (seg === "zmanim" ? [] : all.filter((m) => kindsOf(m).includes(seg))), [all, seg]);
+  const nextInList = isToday ? rows.find((m) => m.at > now) : undefined;
 
   const [n, ap] = next ? split(next.time) : ["", ""];
 
   return (
     <View style={s.screen}>
-      <Masthead title="Minyan" sub={day?.tomorrow ? "Tomorrow's minyanim" : "Every shul in Great Neck"} />
+      <Masthead title="Minyan" sub="Every shul and zman in Great Neck" />
       <ScrollView
         contentContainerStyle={s.content}
         refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={C.teal} />}
       >
-        {next ? (
+        <DayStrip days={days} value={picked} onChange={setPicked} />
+        <View style={{ height: 16 }} />
+        {!isToday ? null : next ? (
           <RoofCard>
             <Text style={s.eyebrow}>NEXT MINYAN{day?.tomorrow ? " · TOMORROW" : ""}</Text>
             <Text style={s.heroTime}>
@@ -105,15 +128,19 @@ export default function MinyanTab() {
           <Text style={s.empty}>{day ? "No minyanim found. Pull down to try again." : "Loading..."}</Text>
         )}
 
-        {all.length ? (
+        <View style={s.seg}>
+          <Segments options={KINDS.map((k) => LABEL[k])} value={LABEL[seg]} onChange={(l) => setSeg(KINDS.find((k) => LABEL[k] === l)!)} />
+        </View>
+        {seg === "zmanim" ? (
+          <View style={{ marginTop: 16 }}>
+            <ZmanimList iso={picked} list={zList?.data ?? null} now={now} live={!!zList?.live} />
+          </View>
+        ) : !dayList ? (
+          <Text style={s.empty}>Loading…</Text>
+        ) : !rows.length ? (
+          <Text style={s.empty}>{all.length ? `No ${LABEL[seg]} listed for this day.` : "Can't load this day's minyanim. Pull down to try again."}</Text>
+        ) : (
           <>
-            <View style={s.seg}>
-              <Segments
-                options={KINDS.map((k) => LABEL[k])}
-                value={LABEL[seg]}
-                onChange={(l) => setSeg(KINDS.find((k) => LABEL[k] === l)!)}
-              />
-            </View>
             <View style={s.list}>
               {rows.map((m: Minyan, i) => {
                 const past = m.at <= now;
@@ -132,9 +159,13 @@ export default function MinyanTab() {
                     </Text>
                     <View style={{ flex: 1 }}>
                       <Text style={[s.shul, hot && { color: "#000" }]}>{m.shul}</Text>
-                      {m.detail ? <Text style={[s.sub, hot && { color: "#2A6670" }]}>{m.detail}</Text> : null}
+                      {both(m) || m.detail ? (
+                        <Text style={[s.sub, hot && { color: "#2A6670" }]}>
+                          {[both(m) ? (seg === "arvit" ? "Maariv right after Mincha" : "Mincha, then Maariv") : "", m.detail].filter(Boolean).join(" · ")}
+                        </Text>
+                      ) : null}
                     </View>
-                    {!past ? (
+                    {!past && isToday ? (
                       <Text style={[s.when, hot && { color: "#2A6670" }]}>
                         {reminders.has(remId(m)) ? "🔔 " : ""}
                         {until(m.at, now)}
@@ -145,12 +176,27 @@ export default function MinyanTab() {
               })}
             </View>
           </>
-        ) : null}
+        )}
 
-        {all.length ? <Text style={s.note}>Tap a minyan for a reminder or directions.</Text> : null}
-        {day && !day.fresh && all.length ? (
-          <Text style={s.note}>Showing saved times. Pull down to refresh when you're online.</Text>
-        ) : null}
+        {seg !== "zmanim" && rows.length ? <Text style={s.note}>{"Tap a minyan for a reminder, directions, or that shul's times."}</Text> : null}
+        {seg !== "zmanim" && dayList && !dayList.live && all.length ? <Text style={s.note}>{"Showing saved times. Pull down to refresh when you're online."}</Text> : null}
+
+        <Text style={s.shulsTitle}>Shuls</Text>
+        <View style={s.shuls}>
+          {[...places]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((p, i) => (
+              <Pressable key={p.slug} style={[s.shulRow, i > 0 && s.shulLine]} onPress={() => router.push(`/shul/${p.slug}`)} accessibilityRole="button">
+                <View style={{ flex: 1 }}>
+                  <Text style={s.shulName}>{p.name}</Text>
+                  <Text style={s.shulAddr} numberOfLines={1}>
+                    {p.address.replace(/, NY d{5}$/, "")}
+                  </Text>
+                </View>
+                <Text style={s.chev}>›</Text>
+              </Pressable>
+            ))}
+        </View>
       </ScrollView>
     </View>
   );
@@ -177,5 +223,12 @@ const s = StyleSheet.create({
   sub: { fontFamily: F.reg, fontSize: 12, color: C.sub, marginTop: 1 },
   when: { fontFamily: F.semi, fontSize: 12, color: C.sub },
   empty: { fontFamily: F.reg, color: C.sub, textAlign: "center", marginTop: 40, fontSize: 15 },
+  shulsTitle: { fontFamily: F.bold, fontSize: 12, letterSpacing: 1.3, color: C.sub, textTransform: "uppercase", marginTop: 30, marginBottom: 10, marginLeft: 6 },
+  shuls: { backgroundColor: C.card, borderRadius: 22, overflow: "hidden", borderWidth: 1, borderColor: C.line },
+  shulRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 13 },
+  shulLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  shulName: { fontFamily: F.semi, fontSize: 15, color: C.ink },
+  shulAddr: { fontFamily: F.reg, fontSize: 12, color: C.sub, marginTop: 1 },
+  chev: { fontFamily: F.bold, fontSize: 20, color: C.sub },
   note: { fontFamily: F.reg, fontSize: 12, color: C.sub, textAlign: "center", marginTop: 16 },
 });

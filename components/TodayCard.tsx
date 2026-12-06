@@ -92,6 +92,11 @@ export function TodayCard() {
           )}
         </View>
       ) : null}
+      {z ? (
+        <Pressable onPress={() => router.navigate(`/minyan?view=zmanim&n=${Date.now()}`)} style={s.allZ} accessibilityRole="button">
+          <Text style={s.allZText}>All {z.times.length} zmanim for today ›</Text>
+        </Pressable>
+      ) : null}
 
       {canRemind ? (
         <View style={s.remind}>
@@ -104,6 +109,8 @@ export function TodayCard() {
 }
 
 const s = StyleSheet.create({
+  allZ: { alignSelf: "center", paddingVertical: 10, paddingHorizontal: 14, marginTop: 6 },
+  allZText: { fontFamily: F.bold, fontSize: 14, color: C.teal },
   card: { backgroundColor: C.card, borderRadius: R.card, padding: 18, marginBottom: 18, borderWidth: 1, borderColor: C.line },
   top: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 10 },
   date: { fontFamily: F.semi, fontSize: 14, color: C.sub },
