@@ -22,7 +22,7 @@ const candle = (iso: string) => zmanimFor(iso)?.times.find((t) => t.label === "C
 const shabbatEnds = (iso: string) => zmanimFor(iso)?.times.find((t) => t.label.startsWith("Tzet Lekhumra"));
 
 export default function CalendarTab() {
-  const { posts } = useStore();
+  const posts = useStore().posts.filter((p) => p.status !== "pending");
   const today = isoDay(new Date());
   const [month, setMonth] = useState(() => {
     const d = new Date();

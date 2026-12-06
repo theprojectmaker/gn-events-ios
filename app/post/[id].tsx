@@ -7,7 +7,7 @@ import { C, F, R } from "../../theme";
 
 export default function PostDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { posts, removePost } = useStore();
+  const { posts, remove, approve, admin } = useStore();
   const post = posts.find((p) => p.id === id);
   const reminders = useReminderIds();
 
@@ -50,7 +50,7 @@ export default function PostDetail() {
         text: "Delete",
         style: "destructive",
         onPress: () => {
-          removePost(post.id);
+          remove(post.id);
           router.back();
         },
       },
@@ -94,7 +94,12 @@ export default function PostDetail() {
           </Pressable>
         ) : null}
       </View>
-      {post.source !== "seed" ? (
+      {admin && post.status === "pending" ? (
+        <Pressable onPress={() => approve(post.id)} style={[s.btn, s.btnOn, { marginTop: 22, alignSelf: "flex-start" }]}>
+          <Text style={[s.btnText, { color: "#000" }]}>Approve: show it to everyone</Text>
+        </Pressable>
+      ) : null}
+      {admin ? (
         <Pressable onPress={del} style={{ marginTop: 28 }}>
           <Text style={s.del}>Delete post</Text>
         </Pressable>

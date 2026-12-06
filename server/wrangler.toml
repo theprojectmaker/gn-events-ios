@@ -1,0 +1,7 @@
+name = "gn-events-posts"
+pages_build_output_dir = "public"
+compatibility_date = "2026-11-01"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "b622279af53745118cdf660ab7583bc2"

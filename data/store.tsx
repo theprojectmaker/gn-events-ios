@@ -1,58 +1,131 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-  createContext,
-  ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import { Post, seedPosts } from "./posts";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { AppState } from "react-native";
+import { Post } from "./posts";
 
-const POSTS_KEY = "gnevents.posts.v3";
+// Posts are shared: everyone sees the same feed from the GN Events server. A post someone sends is
+// hidden until an admin approves it. The last feed is kept on the phone so the app works offline.
+export const API_ORIGIN = "https://gn-events-posts.pages.dev";
+const API = API_ORIGIN + "/api";
+const FEED_KEY = "gnevents.feed.v1";
+const ADMIN_KEY = "gnevents.admin";
+
+export type ServerPost = Post & { status?: "live" | "pending" };
+export type NewPost = Omit<Post, "id" | "createdAt" | "source" | "image"> & { imageBase64?: string };
 
 type Store = {
   ready: boolean;
-  posts: Post[];
-  addPost: (p: Omit<Post, "id" | "createdAt" | "source">) => void;
-  removePost: (id: string) => void;
+  online: boolean;
+  posts: ServerPost[]; // live posts (and, for an admin, pending ones too)
+  refresh: () => Promise<void>;
+  submit: (p: NewPost) => Promise<{ ok: true; live: boolean } | { ok: false; error: string }>;
+  admin: boolean;
+  signIn: (code: string) => Promise<boolean>;
+  signOut: () => void;
+  approve: (id: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
 };
 
 const Ctx = createContext<Store | null>(null);
 
+const withImage = (p: ServerPost): ServerPost => (p.image?.startsWith("/") ? { ...p, image: API_ORIGIN + p.image } : p);
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [posts, setPosts] = useState<Post[]>([]);
+  const [online, setOnline] = useState(true);
+  const [posts, setPosts] = useState<ServerPost[]>([]);
+  const [code, setCode] = useState<string | null>(null);
 
-  useEffect(() => {
-    AsyncStorage.getItem(POSTS_KEY).then((p) => {
-      setPosts(p ? JSON.parse(p) : seedPosts());
+  const headers = useCallback((extra?: Record<string, string>) => ({ ...(code ? { "x-admin": code } : {}), ...extra }), [code]);
+
+  const refresh = useCallback(async () => {
+    try {
+      const r = await fetch(API + "/posts", { headers: headers() });
+      if (!r.ok) throw new Error(String(r.status));
+      const list = ((await r.json()) as ServerPost[]).map(withImage);
+      setPosts(list);
+      setOnline(true);
+      AsyncStorage.setItem(FEED_KEY, JSON.stringify(list.filter((p) => p.status !== "pending"))).catch(() => {});
+    } catch {
+      setOnline(false);
+    } finally {
       setReady(true);
-    });
-  }, []);
+    }
+  }, [headers]);
 
+  // the saved feed first (instant, offline), then the live one
   useEffect(() => {
-    if (ready) AsyncStorage.setItem(POSTS_KEY, JSON.stringify(posts));
-  }, [posts, ready]);
+    Promise.all([AsyncStorage.getItem(FEED_KEY), AsyncStorage.getItem(ADMIN_KEY)])
+      .then(([feed, admin]) => {
+        if (feed) setPosts(JSON.parse(feed));
+        if (admin) setCode(admin);
+        else refresh();
+      })
+      .catch(() => refresh());
+  }, []);
+  useEffect(() => {
+    if (code) refresh();
+  }, [code]);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => s === "active" && refresh());
+    return () => sub.remove();
+  }, [refresh]);
 
-  const addPost = useCallback<Store["addPost"]>((p) => {
-    const post: Post = {
-      ...p,
-      id: `m-${Date.now()}`,
-      source: "manual",
-      createdAt: new Date().toISOString(),
-    };
-    setPosts((prev) => [post, ...prev]);
+  const submit = useCallback<Store["submit"]>(
+    async (p) => {
+      try {
+        const { imageBase64, ...rest } = p;
+        const r = await fetch(API + "/posts", {
+          method: "POST",
+          headers: headers({ "content-type": "application/json" }),
+          body: JSON.stringify({ ...rest, image: imageBase64 }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) return { ok: false, error: j.error || "Could not send the post. Try again." };
+        await refresh();
+        return { ok: true, live: j.status === "live" };
+      } catch {
+        return { ok: false, error: "No internet connection. Try again when you're online." };
+      }
+    },
+    [headers, refresh],
+  );
+
+  const signIn = useCallback(async (c: string) => {
+    try {
+      const r = await fetch(API + "/admin/check", { headers: { "x-admin": c.trim() } });
+      if (!r.ok) return false;
+      await AsyncStorage.setItem(ADMIN_KEY, c.trim());
+      setCode(c.trim());
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+  const signOut = useCallback(() => {
+    AsyncStorage.removeItem(ADMIN_KEY).catch(() => {});
+    setCode(null);
+    setPosts((l) => l.filter((p) => p.status !== "pending"));
   }, []);
 
-  const removePost = useCallback((id: string) => {
-    setPosts((prev) => prev.filter((x) => x.id !== id));
-  }, []);
+  const approve = useCallback(
+    async (id: string) => {
+      await fetch(`${API}/posts/${id}/approve`, { method: "POST", headers: headers() }).catch(() => {});
+      await refresh();
+    },
+    [headers, refresh],
+  );
+  const remove = useCallback(
+    async (id: string) => {
+      await fetch(`${API}/posts/${id}`, { method: "DELETE", headers: headers() }).catch(() => {});
+      await refresh();
+    },
+    [headers, refresh],
+  );
 
   const value = useMemo(
-    () => ({ ready, posts, addPost, removePost }),
-    [ready, posts, addPost, removePost],
+    () => ({ ready, online, posts, refresh, submit, admin: !!code, signIn, signOut, approve, remove }),
+    [ready, online, posts, refresh, submit, code, signIn, signOut, approve, remove],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

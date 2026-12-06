@@ -13,3 +13,6 @@ web-build/
 .env.local
 build/
 licensed/
+
+server/.admin-code
+server/.wrangler/
