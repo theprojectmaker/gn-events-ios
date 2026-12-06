@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Board } from "../../components/Board";
 import { Masthead } from "../../components/Masthead";
-import { isoDay } from "../../data/posts";
+import { isoDay, occursOn } from "../../data/posts";
 import { zmanimFor } from "../../data/schedule";
 import { useStore } from "../../data/store";
 import { C, F, R } from "../../theme";
@@ -32,7 +32,11 @@ export default function CalendarTab() {
 
   const byDay = useMemo(() => {
     const m: Record<string, number> = {};
-    for (const p of posts) if (p.date) m[p.date] = (m[p.date] ?? 0) + 1;
+    for (const p of posts) {
+      if (!p.date) continue;
+      const last = p.endDate && p.endDate > p.date ? p.endDate : p.date;
+      for (let d = new Date(p.date + "T12:00:00"); isoDay(d) <= last; d.setDate(d.getDate() + 1)) m[isoDay(d)] = (m[isoDay(d)] ?? 0) + 1;
+    }
     return m;
   }, [posts]);
 
@@ -44,7 +48,7 @@ export default function CalendarTab() {
   while (cells.length % 7) cells.push(null);
 
   const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
-  const dayPosts = posts.filter((p) => p.date === picked);
+  const dayPosts = posts.filter((p) => occursOn(p, picked));
   const pickedLabel = new Date(picked + "T00:00:00").toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",

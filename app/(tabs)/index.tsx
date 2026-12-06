@@ -1,17 +1,18 @@
-import { Link } from "expo-router";
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+import { Link, router } from "expo-router";
 import { useState } from "react";
 import { Board } from "../../components/Board";
 import { Masthead } from "../../components/Masthead";
 import { TodayCard } from "../../components/TodayCard";
 import { useStore } from "../../data/store";
+import { isPast, kindOf } from "../../data/posts";
 import { C, F } from "../../theme";
 
 export default function Home() {
   const { posts, ready, online, refresh, admin, approve, remove } = useStore();
   const [pulling, setPulling] = useState(false);
-  const live = posts.filter((p) => p.status !== "pending");
+  const [show, setShow] = useState<"all" | "event" | "announcement">("all");
+  const live = posts.filter((p) => p.status !== "pending" && !isPast(p) && (show === "all" || kindOf(p) === show));
   const pending = posts.filter((p) => p.status === "pending");
   const newest = [...live].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const pull = async () => {
@@ -34,6 +35,19 @@ export default function Home() {
       />
       <ScrollView contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={C.teal} />}>
         <TodayCard />
+        <View style={s.chips}>
+          {(
+            [
+              ["all", "All"],
+              ["event", "Events"],
+              ["announcement", "Announcements"],
+            ] as const
+          ).map(([k, label]) => (
+            <Pressable key={k} onPress={() => setShow(k)} style={[s.chip, show === k && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: show === k }}>
+              <Text style={[s.chipText, show === k && { color: "#000" }]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
         {admin && pending.length ? (
           <View style={s.pending}>
             <Text style={s.pendingTitle}>Waiting for approval ({pending.length})</Text>
@@ -62,7 +76,7 @@ export default function Home() {
           <Board posts={newest} />
         ) : (
           <Text style={s.empty}>
-            {!ready ? "Loading..." : online ? "No flyers yet. Tap + to send the first one." : "Can't reach the flyers right now. Pull down to try again."}
+            {!ready ? "Loading..." : online ? (show === "all" ? "Nothing coming up. Tap + to post an event or announcement." : show === "event" ? "No upcoming events. Tap + to post one." : "No announcements right now.") : "Can't reach the flyers right now. Pull down to try again."}
           </Text>
         )}
         {ready && !online && newest.length ? <Text style={s.empty}>Offline: showing the flyers saved on your phone.</Text> : null}
@@ -74,6 +88,10 @@ export default function Home() {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   content: { padding: 16, paddingTop: 8, paddingBottom: 130 },
+  chips: { flexDirection: "row", gap: 8, marginTop: 4, marginBottom: 16 },
+  chip: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999, backgroundColor: C.card },
+  chipOn: { backgroundColor: C.teal },
+  chipText: { fontFamily: F.semi, fontSize: 14, color: C.ink },
   empty: { fontFamily: F.reg, color: C.sub, textAlign: "center", marginTop: 40, fontSize: 15 },
   pending: { backgroundColor: C.card, borderRadius: 22, padding: 14, marginBottom: 18, borderWidth: 1, borderColor: C.deep, gap: 10 },
   pendingTitle: { fontFamily: F.bold, fontSize: 15, color: C.teal },

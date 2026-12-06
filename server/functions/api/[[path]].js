@@ -66,12 +66,27 @@ export async function onRequest({ request, env, params }) {
         image = `/api/img/${id}`;
       }
       const ratio = Number(b.ratio);
+      const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(str(v, 10)) ? str(v, 10) : undefined);
+      const signupUrl = str(b.signupUrl, 500);
+      if (signupUrl && !/^https?:\/\//i.test(signupUrl)) return J({ error: "The sign-up link must start with http" }, 400);
+      let endDate = iso(b.endDate);
+      if (endDate && (!date || endDate <= date)) endDate = undefined;
+      const time = str(b.time, 40);
       const post = {
         id,
+        kind: b.kind === "announcement" ? "announcement" : "event",
         title,
         body: str(b.body, 2000),
         date: date || undefined,
-        time: str(b.time, 40) || undefined,
+        endDate,
+        time: time || undefined,
+        endTime: time ? str(b.endTime, 40) || undefined : undefined,
+        host: str(b.host, 120) || undefined,
+        cost: str(b.cost, 60) || undefined,
+        signup: b.signup ? true : undefined,
+        signupUrl: b.signup ? signupUrl || undefined : undefined,
+        signupContact: b.signup ? str(b.signupContact, 120) || undefined : undefined,
+        signupBy: b.signup ? iso(b.signupBy) : undefined,
         location: str(b.location, 120) || undefined,
         url: url || undefined,
         image,
