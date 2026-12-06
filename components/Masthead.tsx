@@ -2,7 +2,7 @@ import { Image, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, F } from "../theme";
 
-const icon = require("../assets/icon.png");
+const icon = require("../assets/logo-small.png");
 
 export function Masthead({ title, sub, right, hebrew }: { title: string; sub?: string; right?: React.ReactNode; hebrew?: boolean }) {
   const insets = useSafeAreaInsets();

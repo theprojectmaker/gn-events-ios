@@ -1,6 +1,7 @@
 import { Alert, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useStore } from "../../data/store";
+import { canRemind, remind, unremind, useReminderIds } from "../../data/reminders";
 import { whenLabel } from "../../components/PosterCard";
 import { C, F, R } from "../../theme";
 
@@ -8,6 +9,7 @@ export default function PostDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { posts, removePost } = useStore();
   const post = posts.find((p) => p.id === id);
+  const reminders = useReminderIds();
 
   if (!post) {
     return (
@@ -17,6 +19,25 @@ export default function PostDetail() {
     );
   }
   const when = whenLabel(post);
+  // An hour before when the poster gives a time, otherwise 9 in the morning that day.
+  const startAt = () => {
+    if (!post.date) return null;
+    const [y, m, d] = post.date.split("-").map(Number);
+    const t = /(d{1,2})(?::(d{2}))?s*(AM|PM)/i.exec(post.time ?? "");
+    if (!t) return new Date(y, m - 1, d, 9, 0);
+    const h = (Number(t[1]) % 12) + (t[3].toUpperCase() === "PM" ? 12 : 0);
+    return new Date(y, m - 1, d, h - 1, Number(t[2] ?? 0));
+  };
+  const rid = `post-${post.id}`;
+  const reminded = reminders.has(rid);
+  const toggleRemind = async () => {
+    if (reminded) return unremind(rid);
+    const at = startAt();
+    if (!at) return;
+    const r = await remind(rid, at, post.title, [when, post.location].filter(Boolean).join(" · "));
+    if (r === "denied") Alert.alert("Notifications are off", "Turn them on for GN Events in Settings to get reminders.");
+    if (r === "past") Alert.alert("Too late for a reminder", "This event has already started or is about to.");
+  };
 
   const share = () =>
     Share.share({ message: [post.title, when, post.location ?? "", post.body, post.url ?? ""].filter(Boolean).join("\n") });
@@ -57,6 +78,11 @@ export default function PostDetail() {
         <Pressable style={[s.btn, s.btnOn]} onPress={share}>
           <Text style={[s.btnText, { color: "#000" }]}>Share</Text>
         </Pressable>
+        {canRemind && post.date ? (
+          <Pressable style={s.btn} onPress={toggleRemind}>
+            <Text style={s.btnText}>{reminded ? "Reminder set ✓" : "Remind me"}</Text>
+          </Pressable>
+        ) : null}
         {post.location ? (
           <Pressable style={s.btn} onPress={openMaps}>
             <Text style={s.btnText}>Map</Text>
@@ -89,7 +115,7 @@ const s = StyleSheet.create({
   title: { fontFamily: F.black, fontSize: 26, lineHeight: 30, letterSpacing: -0.6, color: C.ink, marginTop: 12 },
   place: { fontFamily: F.reg, fontSize: 15, color: C.sub, marginTop: 4 },
   body: { fontFamily: F.reg, fontSize: 15, lineHeight: 22, color: C.sub, marginTop: 14 },
-  row: { flexDirection: "row", gap: 10, marginTop: 22 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 22 },
   btn: { paddingHorizontal: 22, paddingVertical: 12, borderRadius: R.pill, backgroundColor: C.card },
   btnOn: { backgroundColor: C.teal },
   btnText: { fontFamily: F.bold, fontSize: 15, color: C.ink },

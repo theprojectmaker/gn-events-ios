@@ -6,7 +6,7 @@ import { BookPart, BookReader, heNum } from "./BookReader";
 import { SafeBook } from "./SafeBook";
 import { DailyMishnah, loadMishnah, titleOf } from "../data/mishnah";
 import { chanukahCandlesNow, currentPrayer, hallelToday } from "../data/prayer";
-import { HE_SERVICE, NUSACHOT, book, savePlace, setSiddur, useSiddur } from "../data/siddur";
+import { HE_SERVICE, NUSACHOT, savePlace, setSiddur, useBook, useSiddur } from "../data/siddur";
 import { BOOK as K, C, F, R } from "../theme";
 
 const SIZE = 26;
@@ -71,7 +71,8 @@ function SiddurBody() {
   }, []);
 
   const current = currentPrayer(now);
-  const services = book(nusach).services;
+  const { book: bk, failed, retry } = useBook(nusach);
+  const services = useMemo(() => bk?.services ?? [], [bk]);
   // What can be prayed now: the prayer for this time first, then the rest that apply today.
   const list = useMemo(() => {
     const shown = services.filter((x) => {
@@ -168,6 +169,16 @@ function SiddurBody() {
 
         <Text style={s.section}>תפילות</Text>
         <View style={s.card}>
+          {!bk ? (
+            <View style={s.wait}>
+              <Text style={s.msgText}>{failed ? "צריך חיבור לאינטרנט כדי להוריד את הסידור בפעם הראשונה." : "מוריד את הסידור…"}</Text>
+              {failed ? (
+                <Pressable onPress={retry} style={s.retry}>
+                  <Text style={s.retryText}>נסו שוב</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           {list.map((x, i) => (
             <Pressable
               key={x.id}
@@ -221,6 +232,7 @@ const s = StyleSheet.create({
   now: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 3 },
   nowText: { fontFamily: F.he, fontSize: 14, color: "#000" },
   credit: { fontFamily: F.he, fontSize: 12, color: C.sub, textAlign: "center", marginTop: 28 },
+  wait: { alignItems: "center", gap: 12, padding: 24 },
   msg: { flex: 1, borderRadius: 26, backgroundColor: C.card, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 },
   msgText: { fontFamily: F.he, fontSize: 18, color: C.sub, textAlign: "center" },
   retry: { backgroundColor: C.teal, borderRadius: R.pill, paddingHorizontal: 20, paddingVertical: 9 },

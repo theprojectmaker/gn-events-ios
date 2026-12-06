@@ -2,6 +2,7 @@ import { Link } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Board } from "../../components/Board";
 import { Masthead } from "../../components/Masthead";
+import { TodayCard } from "../../components/TodayCard";
 import { useStore } from "../../data/store";
 import { C, F } from "../../theme";
 
@@ -22,6 +23,7 @@ export default function Home() {
         }
       />
       <ScrollView contentContainerStyle={s.content}>
+        <TodayCard />
         {newest.length ? (
           <Board posts={newest} />
         ) : (

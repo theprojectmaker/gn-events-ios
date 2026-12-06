@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { canRemind, remind, unremind, useReminderIds } from "../../data/reminders";
+import { places } from "../../data/schedule";
 import { Masthead } from "../../components/Masthead";
 import { RoofCard } from "../../components/RoofCard";
 import { Segments } from "../../components/Segments";
@@ -18,6 +20,33 @@ function until(at: number, now: number) {
   return `in ${h} hr${m % 60 ? ` ${m % 60} min` : ""}`;
 }
 
+const remId = (m: Minyan) => `minyan-${m.at}-${m.shul.replace(/[^a-z0-9]/gi, "").slice(0, 24)}`;
+const placeOf = (shul: string) => places.find((p) => p.name.toLowerCase() === shul.toLowerCase());
+
+// Tapping a minyan: a reminder 10 minutes before, or directions to the shul.
+function act(m: Minyan, reminded: boolean) {
+  const p = placeOf(m.shul);
+  const buttons: { text: string; style?: "cancel" | "destructive"; onPress?: () => void }[] = [];
+  if (canRemind && m.at > Date.now()) {
+    buttons.push(
+      reminded
+        ? { text: "Cancel the reminder", style: "destructive", onPress: () => unremind(remId(m)) }
+        : {
+            text: "Remind me 10 min before",
+            onPress: async () => {
+              const r = await remind(remId(m), new Date(m.at - 10 * 60000), `${m.type} at ${m.time}`, `${m.shul} in 10 minutes`);
+              if (r === "denied") Alert.alert("Notifications are off", "Turn them on for GN Events in Settings to get reminders.");
+              if (r === "past") Alert.alert("Too late for a reminder", "This minyan starts in less than 10 minutes.");
+            },
+          },
+    );
+  }
+  if (p?.address) buttons.push({ text: "Directions", onPress: () => Linking.openURL(`https://maps.apple.com/?daddr=${encodeURIComponent(p.address)}`) });
+  if (p?.website) buttons.push({ text: "Shul website", onPress: () => Linking.openURL(p.website!) });
+  buttons.push({ text: "Close", style: "cancel" });
+  Alert.alert(m.shul, [p?.address, `${m.type} · ${m.time}${m.detail ? ` · ${m.detail}` : ""}`].filter(Boolean).join("\n"), buttons);
+}
+
 const split = (t: string) => [t.split(" ")[0], t.split(" ")[1] ?? ""];
 
 export default function MinyanTab() {
@@ -25,6 +54,7 @@ export default function MinyanTab() {
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [seg, setSeg] = useState<PrayerId>(() => currentPrayer());
+  const reminders = useReminderIds();
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -90,7 +120,12 @@ export default function MinyanTab() {
                 const hot = m === nextInList;
                 const [t1, t2] = split(m.time);
                 return (
-                  <View key={`${m.at}-${m.shul}-${i}`} style={[s.row, hot && s.rowHot, past && { opacity: 0.4 }]}>
+                  <Pressable
+                    key={`${m.at}-${m.shul}-${i}`}
+                    onPress={() => act(m, reminders.has(remId(m)))}
+                    style={[s.row, hot && s.rowHot, past && { opacity: 0.4 }]}
+                    accessibilityRole="button"
+                  >
                     <Text style={[s.time, hot && s.timeHot]}>
                       {t1}
                       <Text style={s.ampm}> {t2}</Text>
@@ -99,14 +134,20 @@ export default function MinyanTab() {
                       <Text style={[s.shul, hot && { color: "#000" }]}>{m.shul}</Text>
                       {m.detail ? <Text style={[s.sub, hot && { color: "#2A6670" }]}>{m.detail}</Text> : null}
                     </View>
-                    {!past ? <Text style={[s.when, hot && { color: "#2A6670" }]}>{until(m.at, now)}</Text> : null}
-                  </View>
+                    {!past ? (
+                      <Text style={[s.when, hot && { color: "#2A6670" }]}>
+                        {reminders.has(remId(m)) ? "🔔 " : ""}
+                        {until(m.at, now)}
+                      </Text>
+                    ) : null}
+                  </Pressable>
                 );
               })}
             </View>
           </>
         ) : null}
 
+        {all.length ? <Text style={s.note}>Tap a minyan for a reminder or directions.</Text> : null}
         {day && !day.fresh && all.length ? (
           <Text style={s.note}>Showing saved times. Pull down to refresh when you're online.</Text>
         ) : null}

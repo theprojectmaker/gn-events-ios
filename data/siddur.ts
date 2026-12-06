@@ -27,12 +27,56 @@ export const HE_SERVICE: Record<string, string> = {
   derech: "תפילת הדרך",
 };
 
-// Each book is about 1 MB, so only the chosen one is loaded.
-export function book(n: Nusach): Book {
-  if (n === "sefard") return require("./siddur/sefard.json");
-  if (n === "edot") return require("./siddur/edot.json");
-  if (n === "ari") return require("./siddur/ari.json");
-  return require("./siddur/ashkenaz.json");
+// The prayer texts are not inside the app (that kept it small): the chosen nusach is downloaded once,
+// about half a megabyte, and kept on the phone for good, so it works offline after that.
+const RAW = "https://raw.githubusercontent.com/theprojectmaker/gn-events-ios/main/data/siddur/";
+const BOOK_KEY = (n: Nusach) => `gnevents.book.${n}.v1`;
+const mem: Partial<Record<Nusach, Book>> = {};
+const inflight: Partial<Record<Nusach, Promise<Book>>> = {};
+
+export function loadBook(n: Nusach): Promise<Book> {
+  const have = mem[n];
+  if (have) return Promise.resolve(have);
+  if (!inflight[n]) {
+    inflight[n] = (async () => {
+      const cached = await AsyncStorage.getItem(BOOK_KEY(n)).catch(() => null);
+      if (cached) {
+        try {
+          const b = JSON.parse(cached) as Book;
+          if (b?.services?.length) return (mem[n] = b);
+        } catch {}
+      }
+      const r = await fetch(RAW + n + ".json");
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const txt = await r.text();
+      const b = JSON.parse(txt) as Book;
+      if (!b?.services?.length) throw new Error("empty book");
+      mem[n] = b;
+      AsyncStorage.setItem(BOOK_KEY(n), txt).catch(() => {});
+      return b;
+    })().finally(() => {
+      delete inflight[n];
+    });
+  }
+  return inflight[n]!;
+}
+
+export function useBook(n: Nusach) {
+  const [b, setB] = useState<Book | undefined>(mem[n]);
+  const [err, setErr] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setB(mem[n]);
+    setErr(false);
+    loadBook(n)
+      .then((x) => live && setB(x))
+      .catch(() => live && setErr(true));
+    return () => {
+      live = false;
+    };
+  }, [n, tick]);
+  return { book: b, failed: err && !b, retry: () => setTick((t) => t + 1) };
 }
 
 export interface SiddurPrefs { nusach: Nusach; size: number; service?: string; place: Record<string, number> }
@@ -50,6 +94,8 @@ const loading = AsyncStorage.getItem(KEY)
   .catch(() => {})
   .then(() => {
     loaded = true;
+    // get the chosen nusach onto the phone early, so the Siddur opens at once (and offline later)
+    loadBook(state.nusach).catch(() => {});
   });
 
 export function setSiddur(patch: Partial<SiddurPrefs>) {
