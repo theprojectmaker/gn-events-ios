@@ -99,9 +99,9 @@ export default function Settings() {
       </Group>
 
       {/* what shows up */}
-      <Group title="On Home">
+      <Group title="Pop-ups">
         <SwitchRow icon="book-outline" label="Mishnah of the day" sub="A card that drops in once a day" value={prefs.mishnahBanner} onChange={(v) => setPrefs({ mishnahBanner: v })} />
-        <SwitchRow icon="megaphone-outline" label="Missed announcements" sub="A reminder of what's new since you last looked" value={prefs.missedBanner} onChange={(v) => setPrefs({ missedBanner: v })} last />
+        <SwitchRow icon="megaphone-outline" label="Missed announcements" sub="A pop-up when you open the app and there's news" value={prefs.missedBanner} onChange={(v) => setPrefs({ missedBanner: v })} last />
       </Group>
 
       {Platform.OS !== "web" ? (

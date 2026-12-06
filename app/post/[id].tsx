@@ -5,6 +5,7 @@ import { Alert, Image, Linking, Platform, Pressable, ScrollView, Share, StyleShe
 import { isNew, tint } from "../../components/PosterCard";
 import { dateRange, isoDay, kindOf, minutesOf, timeRange, whenLabel } from "../../data/posts";
 import { canRemind, remind, unremind, useReminderIds } from "../../data/reminders";
+import { useAccount } from "../../data/account";
 import { useStore } from "../../data/store";
 import { C, F, R } from "../../theme";
 
@@ -41,6 +42,7 @@ const Btn = ({ label, onPress, primary, icon }: { label: string; onPress: () => 
 export default function PostDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { posts, remove, approve, admin } = useStore();
+  const { account } = useAccount();
   const reminders = useReminderIds();
   const post = posts.find((p) => p.id === id);
 
@@ -179,11 +181,12 @@ export default function PostDetail() {
 
       <Text style={s.posted}>Posted {new Date(post.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric" })}</Text>
 
-      {admin ? (
+      {admin || (account && post.by === account.id) ? (
         <View style={s.admin}>
-          <Text style={s.sectionTitle}>Admin</Text>
+          <Text style={s.sectionTitle}>{admin ? "Admin" : "Your post"}</Text>
           <View style={s.btns}>
-            {post.status === "pending" ? <Btn label="Approve" icon="checkmark" primary onPress={() => approve(post.id)} /> : null}
+            {admin && post.status === "pending" ? <Btn label="Approve" icon="checkmark" primary onPress={() => approve(post.id)} /> : null}
+            <Btn label="Edit" icon="create-outline" onPress={() => router.push(`/add?id=${post.id}`)} />
             <Pressable style={[s.btn, { borderColor: "#4A2523" }]} onPress={del}>
               <Text style={[s.btnText, { color: C.danger }]}>Delete for everyone</Text>
             </Pressable>

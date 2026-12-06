@@ -144,61 +144,75 @@ export async function onRequest({ request, env, params }) {
 
     if (path === "admin/check") return J({ ok: admin }, admin ? 200 : 401);
 
+    // Turn a sent form into post fields (shared by new posts and edits).
+    const fields = async (b, id, keepImage) => {
+      const title = str(b.title, 120);
+      if (!title) return { error: "A title is needed" };
+      const date = str(b.date, 10);
+      if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Date must look like 2026-12-24" };
+      const url = str(b.url, 500);
+      if (url && !/^https?:\/\//i.test(url)) return { error: "Links must start with http" };
+      let image = keepImage;
+      if (typeof b.image === "string" && b.image.length) {
+        if (b.image.length > MAX_IMAGE_B64) return { error: "That picture is too big", status: 413 };
+        const bin = Uint8Array.from(atob(b.image), (c) => c.charCodeAt(0));
+        const jpeg = bin[0] === 0xff && bin[1] === 0xd8;
+        const png = bin[0] === 0x89 && bin[1] === 0x50;
+        if (!jpeg && !png) return { error: "Pictures must be JPEG or PNG" };
+        await env.KV.put(`img:${id}`, bin, { metadata: { type: jpeg ? "image/jpeg" : "image/png" } });
+        image = `/api/img/${id}?v=${Date.now().toString(36)}`;
+      } else if (b.removeImage) {
+        image = undefined;
+        await env.KV.delete(`img:${id}`);
+      }
+      const ratio = Number(b.ratio);
+      const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(str(v, 10)) ? str(v, 10) : undefined);
+      const signupUrl = str(b.signupUrl, 500);
+      if (signupUrl && !/^https?:\/\//i.test(signupUrl)) return { error: "The sign-up link must start with http" };
+      let endDate = iso(b.endDate);
+      if (endDate && (!date || endDate <= date)) endDate = undefined;
+      const time = str(b.time, 40);
+      return {
+        post: {
+          kind: b.kind === "announcement" ? "announcement" : "event",
+          title,
+          body: str(b.body, 2000),
+          date: date || undefined,
+          endDate,
+          time: time || undefined,
+          endTime: time ? str(b.endTime, 40) || undefined : undefined,
+          host: str(b.host, 120) || undefined,
+          cost: str(b.cost, 60) || undefined,
+          signup: b.signup ? true : undefined,
+          signupUrl: b.signup ? signupUrl || undefined : undefined,
+          signupContact: b.signup ? str(b.signupContact, 120) || undefined : undefined,
+          signupBy: b.signup ? iso(b.signupBy) : undefined,
+          location: str(b.location, 120) || undefined,
+          url: url || undefined,
+          image,
+          ratio: image ? (ratio > 0.2 && ratio < 5 ? ratio : undefined) : undefined,
+        },
+      };
+    };
+
     if (path === "posts" && method === "POST") {
       const ip = request.headers.get("cf-connecting-ip") || "unknown";
       const day = new Date().toISOString().slice(0, 10);
       const rlKey = `rl:${ip}:${day}`;
       const used = Number((await env.KV.get(rlKey)) || 0);
       if (!admin && used >= PER_IP_PER_DAY) return J({ error: "Too many posts today. Try again tomorrow." }, 429);
-
       const acct = admin ? null : await getAcct();
       if (!admin && acct?.role !== "poster") return J({ error: "Only approved posters can post. Apply in Settings." }, 403);
       const b = await request.json().catch(() => null);
       if (!b) return J({ error: "Bad request" }, 400);
-      const title = str(b.title, 120);
-      if (!title) return J({ error: "A title is needed" }, 400);
-      const date = str(b.date, 10);
-      if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return J({ error: "Date must look like 2026-12-24" }, 400);
-      const url = str(b.url, 500);
-      if (url && !/^https?:\/\//i.test(url)) return J({ error: "Links must start with http" }, 400);
-
       const id = crypto.randomUUID().replace(/-/g, "").slice(0, 14);
-      let image;
-      if (typeof b.image === "string" && b.image.length) {
-        if (b.image.length > MAX_IMAGE_B64) return J({ error: "That picture is too big" }, 413);
-        const bin = Uint8Array.from(atob(b.image), (c) => c.charCodeAt(0));
-        const jpeg = bin[0] === 0xff && bin[1] === 0xd8;
-        const png = bin[0] === 0x89 && bin[1] === 0x50;
-        if (!jpeg && !png) return J({ error: "Pictures must be JPEG or PNG" }, 400);
-        await env.KV.put(`img:${id}`, bin, { metadata: { type: jpeg ? "image/jpeg" : "image/png" } });
-        image = `/api/img/${id}`;
-      }
-      const ratio = Number(b.ratio);
-      const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(str(v, 10)) ? str(v, 10) : undefined);
-      const signupUrl = str(b.signupUrl, 500);
-      if (signupUrl && !/^https?:\/\//i.test(signupUrl)) return J({ error: "The sign-up link must start with http" }, 400);
-      let endDate = iso(b.endDate);
-      if (endDate && (!date || endDate <= date)) endDate = undefined;
-      const time = str(b.time, 40);
+      const r = await fields(b, id);
+      if (r.error) return J({ error: r.error }, r.status || 400);
       const post = {
         id,
-        kind: b.kind === "announcement" ? "announcement" : "event",
-        title,
-        body: str(b.body, 2000),
-        date: date || undefined,
-        endDate,
-        time: time || undefined,
-        endTime: time ? str(b.endTime, 40) || undefined : undefined,
-        host: str(b.host, 120) || acct?.org || undefined,
-        cost: str(b.cost, 60) || undefined,
-        signup: b.signup ? true : undefined,
-        signupUrl: b.signup ? signupUrl || undefined : undefined,
-        signupContact: b.signup ? str(b.signupContact, 120) || undefined : undefined,
-        signupBy: b.signup ? iso(b.signupBy) : undefined,
-        location: str(b.location, 120) || undefined,
-        url: url || undefined,
-        image,
-        ratio: image && ratio > 0.2 && ratio < 5 ? ratio : undefined,
+        ...r.post,
+        ratio: r.post.image ? Number(b.ratio) > 0.2 && Number(b.ratio) < 5 ? Number(b.ratio) : undefined : undefined,
+        host: r.post.host || acct?.org || undefined,
         source: "manual",
         by: acct?.id,
         status: admin ? "live" : "pending",
@@ -211,6 +225,25 @@ export async function onRequest({ request, env, params }) {
       for (const old of list.slice(MAX_POSTS)) if (old.image) await env.KV.delete(`img:${old.id}`);
       if (!admin) await env.KV.put(rlKey, String(used + 1), { expirationTtl: 172800 });
       return J(post, 201);
+    }
+
+    // Edit: admins any post, posters their own (an edited post goes back for approval).
+    const edit = /^posts\/([a-z0-9]+)$/.exec(path);
+    if (edit && method === "PUT") {
+      const acct = admin ? null : await getAcct();
+      const list = await load();
+      const i = list.findIndex((x) => x.id === edit[1]);
+      if (i < 0) return J({ error: "Not found" }, 404);
+      const old = list[i];
+      if (!admin && !(acct && acct.role === "poster" && old.by === acct.id)) return J({ error: "You can only edit your own posts" }, 403);
+      const b = await request.json().catch(() => null);
+      if (!b) return J({ error: "Bad request" }, 400);
+      const r = await fields(b, old.id, old.image);
+      if (r.error) return J({ error: r.error }, r.status || 400);
+      const ratio = Number(b.ratio) > 0.2 && Number(b.ratio) < 5 ? Number(b.ratio) : old.ratio;
+      list[i] = { ...old, ...r.post, ratio: r.post.image ? ratio : undefined, status: admin ? old.status : "pending", editedAt: new Date().toISOString() };
+      await save(list);
+      return J(list[i]);
     }
 
     const img = /^img\/([a-z0-9]+)$/.exec(path);
@@ -235,9 +268,12 @@ export async function onRequest({ request, env, params }) {
 
     const del = /^posts\/([a-z0-9]+)$/.exec(path);
     if (del && method === "DELETE") {
-      if (!admin) return J({ error: "Admin only" }, 401);
       const list = await load();
       const p = list.find((x) => x.id === del[1]);
+      if (!admin) {
+        const acct = await getAcct();
+        if (!p || !acct || p.by !== acct.id) return J({ error: "Admin only" }, 401);
+      }
       await save(list.filter((x) => x.id !== del[1]));
       if (p?.image) await env.KV.delete(`img:${p.id}`);
       return J({ ok: true });

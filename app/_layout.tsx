@@ -10,6 +10,7 @@ import { Unbounded_800ExtraBold } from "@expo-google-fonts/unbounded/800ExtraBol
 import { NotoSerifHebrew_500Medium } from "@expo-google-fonts/noto-serif-hebrew/500Medium";
 import { NotoSerifHebrew_700Bold } from "@expo-google-fonts/noto-serif-hebrew/700Bold";
 import { MishnahBanner } from "../components/MishnahBanner";
+import { MissedSheet } from "../components/MissedSheet";
 import { useOtaUpdate } from "../data/ota";
 import "../data/siddur";
 import { topUpReminders } from "../data/reminders";
@@ -52,6 +53,7 @@ export default function RootLayout() {
         <Stack.Screen name="mine" options={{ title: "My posts" }} />
         <Stack.Screen name="review" options={{ title: "Posting applications" }} />
       </Stack>
+      <MissedSheet />
       <MishnahBanner />
     </StoreProvider>
   );

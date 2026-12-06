@@ -25,6 +25,7 @@ export type Post = {
   // "more info" link
   url?: string;
   source: "manual" | "whatsapp" | "seed";
+  by?: string; // account id of the poster
   createdAt: string; // ISO timestamp; Home shows newest first
 };
 

@@ -1,21 +1,29 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Button, Pill, ui } from "../components/SettingsUI";
+import { ask, Button, Pill, tell, ui } from "../components/SettingsUI";
 import { myPosts } from "../data/account";
 import { dateRange, kindOf } from "../data/posts";
-import { API_ORIGIN, ServerPost } from "../data/store";
+import { API_ORIGIN, ServerPost, useStore } from "../data/store";
 import { C, F } from "../theme";
 
 // The posts you sent, live or still waiting for an admin.
 export default function Mine() {
   const [list, setList] = useState<ServerPost[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const { api, refresh } = useStore();
   const load = useCallback(async () => {
     const l = await myPosts();
     setFailed(!l);
     if (l) setList(l.map((p: ServerPost) => (p.image?.startsWith("/") ? { ...p, image: API_ORIGIN + p.image } : p)));
   }, []);
+  const del = (p: ServerPost) =>
+    ask("Delete this post?", "It's removed for everyone.", "Delete", async () => {
+      const r = await api(`/posts/${p.id}`, { method: "DELETE" }).catch(() => null);
+      if (!r?.ok) return tell("Not deleted", "Check your connection and try again.");
+      refresh();
+      load();
+    });
   useFocusEffect(
     useCallback(() => {
       load();
@@ -39,6 +47,10 @@ export default function Mine() {
               </Text>
               <Text style={s.sub}>{kindOf(p) === "event" ? dateRange(p) : "Announcement"}</Text>
               <Pill text={p.status === "live" ? "Live" : "Waiting for an admin"} color={p.status === "live" ? C.teal : C.coral} />
+              <View style={s.acts}>
+                <Text style={s.act} onPress={() => router.push(`/add?id=${p.id}`)}>Edit</Text>
+                <Text style={[s.act, { color: C.danger }]} onPress={() => del(p)}>Delete</Text>
+              </View>
             </View>
           </Pressable>
         ))
@@ -53,4 +65,6 @@ const s = StyleSheet.create({
   thumb: { width: 64, height: 64, borderRadius: 14 },
   title: { fontFamily: F.bold, fontSize: 16, color: C.ink },
   sub: { fontFamily: F.reg, fontSize: 13, color: C.sub },
+  acts: { flexDirection: "row", gap: 18, marginTop: 4 },
+  act: { fontFamily: F.bold, fontSize: 14, color: C.teal, paddingVertical: 4 },
 });

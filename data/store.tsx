@@ -12,14 +12,14 @@ const FEED_KEY = "gnevents.feed.v1";
 const ADMIN_KEY = "gnevents.admin";
 
 export type ServerPost = Post & { status?: "live" | "pending" };
-export type NewPost = Omit<Post, "id" | "createdAt" | "source" | "image"> & { imageBase64?: string };
+export type NewPost = Omit<Post, "id" | "createdAt" | "source" | "image"> & { imageBase64?: string; removeImage?: boolean };
 
 type Store = {
   ready: boolean;
   online: boolean;
   posts: ServerPost[]; // live posts (and, for an admin, pending ones too)
   refresh: () => Promise<void>;
-  submit: (p: NewPost) => Promise<{ ok: true; live: boolean } | { ok: false; error: string }>;
+  submit: (p: NewPost, editId?: string) => Promise<{ ok: true; live: boolean } | { ok: false; error: string }>;
   admin: boolean;
   signIn: (code: string) => Promise<boolean>;
   signOut: () => void;
@@ -81,11 +81,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const submit = useCallback<Store["submit"]>(
-    async (p) => {
+    async (p, editId) => {
       try {
         const { imageBase64, ...rest } = p;
-        const r = await fetch(API + "/posts", {
-          method: "POST",
+        const r = await fetch(API + "/posts" + (editId ? `/${editId}` : ""), {
+          method: editId ? "PUT" : "POST",
           headers: headers({ "content-type": "application/json" }),
           body: JSON.stringify({ ...rest, image: imageBase64 }),
         });
