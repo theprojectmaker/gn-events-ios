@@ -40,7 +40,16 @@
           "microphonePermission": false
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-calendar",
+        {
+          "writeOnlyAccess": true,
+          "writeOnlyCalendarPermission": "GN Events adds the events you choose to your calendar.",
+          "remindersPermission": false,
+          "calendarPermission": "GN Events adds the events you choose to your calendar."
+        }
+      ]
     ],
     "owner": "solomonsasson",
     "extra": {

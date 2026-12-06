@@ -6,6 +6,7 @@ import { isNew, tint } from "../../components/PosterCard";
 import { dateRange, isoDay, kindOf, minutesOf, timeRange, whenLabel } from "../../data/posts";
 import { canRemind, remind, unremind, useReminderIds } from "../../data/reminders";
 import { useAccount } from "../../data/account";
+import { addToCalendar, toggleSaved, useSaved } from "../../data/saved";
 import { useStore } from "../../data/store";
 import { C, F, R } from "../../theme";
 
@@ -44,6 +45,7 @@ export default function PostDetail() {
   const { posts, remove, approve, admin } = useStore();
   const { account } = useAccount();
   const reminders = useReminderIds();
+  const savedIds = useSaved();
   const post = posts.find((p) => p.id === id);
 
   if (!post) {
@@ -74,6 +76,13 @@ export default function PostDetail() {
     if (r === "denied") tell("Notifications are off", "Turn them on for GN Events in Settings to get reminders.");
     if (r === "past") tell("Too late for a reminder", "This event has already started or is about to.");
     if (r === "set") tell("Reminder set", post.time ? "You'll get a notification an hour before." : "You'll get a notification at 9 AM that day.");
+  };
+
+  const isSaved = savedIds.includes(post.id);
+  const toCalendar = async () => {
+    const r = await addToCalendar(post);
+    if (r === "denied") tell("Calendar access is off", "Allow GN Events to add events in iPhone Settings › GN Events › Calendars.");
+    if (r === "failed") tell("Couldn't open the calendar", "Try again in a moment.");
   };
 
   const share = () =>
@@ -176,7 +185,11 @@ export default function PostDetail() {
 
       <View style={[s.btns, { marginTop: 22 }]}>
         {post.url ? <Btn label="More info" icon="globe-outline" primary onPress={() => Linking.openURL(post.url!)} /> : null}
-        <Btn label="Share" icon="share-outline" primary={!post.url} onPress={share} />
+        {event && post.date && (post.endDate ?? post.date) >= today ? <Btn label="Add to calendar" icon="calendar-outline" primary={!post.url} onPress={toCalendar} /> : null}
+      </View>
+      <View style={[s.btns, { marginTop: 10 }]}>
+        <Btn label={isSaved ? "Saved" : "Save"} icon={isSaved ? "bookmark" : "bookmark-outline"} onPress={() => toggleSaved(post.id)} />
+        <Btn label="Share" icon="share-outline" onPress={share} />
       </View>
 
       <Text style={s.posted}>Posted {new Date(post.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric" })}</Text>

@@ -1,10 +1,12 @@
-import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Board } from "../../components/Board";
 import { Masthead } from "../../components/Masthead";
 import { TodayCard } from "../../components/TodayCard";
 import { useAccount } from "../../data/account";
+import { useSaved } from "../../data/saved";
 import { useStore } from "../../data/store";
 import { isPast, kindOf } from "../../data/posts";
 import { C, F } from "../../theme";
@@ -15,8 +17,19 @@ export default function Home() {
   const hour = new Date().getHours();
   const hello = account ? `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, ${account.name.split(" ")[0]}` : "New in the group";
   const [pulling, setPulling] = useState(false);
-  const [show, setShow] = useState<"all" | "event" | "announcement">("all");
-  const live = posts.filter((p) => p.status !== "pending" && !isPast(p) && (show === "all" || kindOf(p) === show));
+  const [show, setShow] = useState<"all" | "event" | "announcement" | "saved">("all");
+  const [q, setQ] = useState("");
+  const [searching, setSearching] = useState(false);
+  const saved = useSaved();
+  const savedCount = posts.filter((p) => p.status !== "pending" && saved.includes(p.id)).length;
+  const query = q.trim().toLowerCase();
+  // Searching looks through everything, past events too; Saved shows your bookmarks.
+  const live = posts.filter((p) => {
+    if (p.status === "pending") return false;
+    if (searching && query) return [p.title, p.body, p.host, p.location].some((x) => x?.toLowerCase().includes(query));
+    if (show === "saved") return saved.includes(p.id);
+    return !isPast(p) && (show === "all" || kindOf(p) === show);
+  });
   const pending = posts.filter((p) => p.status === "pending");
   const newest = [...live].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const pull = async () => {
@@ -32,19 +45,42 @@ export default function Home() {
       />
       <ScrollView contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={C.teal} />}>
         <TodayCard />
-        <View style={s.chips}>
-          {(
-            [
-              ["all", "All"],
-              ["event", "Events"],
-              ["announcement", "Announcements"],
-            ] as const
-          ).map(([k, label]) => (
-            <Pressable key={k} onPress={() => setShow(k)} style={[s.chip, show === k && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: show === k }}>
-              <Text style={[s.chipText, show === k && { color: "#000" }]}>{label}</Text>
+        {searching ? (
+          <View style={s.search}>
+            <Ionicons name="search" size={18} color={C.sub} />
+            <TextInput
+              value={q}
+              onChangeText={setQ}
+              placeholder="Search events and announcements"
+              placeholderTextColor="#5E7479"
+              style={s.searchInput}
+              autoFocus
+              returnKeyType="search"
+              clearButtonMode="while-editing"
+            />
+            <Pressable onPress={() => (setSearching(false), setQ(""))} hitSlop={10} accessibilityRole="button">
+              <Text style={s.searchCancel}>Cancel</Text>
             </Pressable>
-          ))}
-        </View>
+          </View>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips} style={{ flexGrow: 0, marginBottom: 16, marginTop: 4 }}>
+            <Pressable onPress={() => setSearching(true)} style={[s.chip, s.searchChip]} accessibilityRole="button" accessibilityLabel="Search">
+              <Ionicons name="search" size={17} color={C.ink} />
+            </Pressable>
+            {(
+              [
+                ["all", "All"],
+                ["event", "Events"],
+                ["announcement", "Announcements"],
+                ["saved", savedCount ? `Saved · ${savedCount}` : "Saved"],
+              ] as const
+            ).map(([k, label]) => (
+              <Pressable key={k} onPress={() => setShow(k)} style={[s.chip, show === k && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: show === k }}>
+                <Text style={[s.chipText, show === k && { color: "#000" }]}>{label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
         {admin && pending.length ? (
           <View style={s.pending}>
             <Text style={s.pendingTitle}>Waiting for approval ({pending.length})</Text>
@@ -73,7 +109,7 @@ export default function Home() {
           <Board posts={newest} />
         ) : (
           <Text style={s.empty}>
-            {!ready ? "Loading..." : online ? (show === "all" ? "Nothing coming up right now." : show === "event" ? "No upcoming events." : "No announcements right now.") : "Can't reach the flyers right now. Pull down to try again."}
+            {!ready ? "Loading..." : searching && query ? `Nothing matches "${q.trim()}".` : show === "saved" ? "Nothing saved yet. Tap Save on any post to keep it here." : online ? (show === "all" ? "Nothing coming up right now." : show === "event" ? "No upcoming events." : "No announcements right now.") : "Can't reach the flyers right now. Pull down to try again."}
           </Text>
         )}
         {ready && !online && newest.length ? <Text style={s.empty}>Offline: showing the flyers saved on your phone.</Text> : null}
@@ -85,7 +121,11 @@ export default function Home() {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   content: { padding: 16, paddingTop: 8, paddingBottom: 130 },
-  chips: { flexDirection: "row", gap: 8, marginTop: 4, marginBottom: 16 },
+  chips: { flexDirection: "row", gap: 8, paddingRight: 8 },
+  searchChip: { paddingHorizontal: 13, justifyContent: "center" },
+  search: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.card, borderRadius: 999, paddingHorizontal: 16, marginTop: 4, marginBottom: 16, borderWidth: 1, borderColor: C.line },
+  searchInput: { flex: 1, minWidth: 0, color: C.ink, fontFamily: F.reg, fontSize: 15, paddingVertical: 11 },
+  searchCancel: { fontFamily: F.bold, fontSize: 14, color: C.teal },
   chip: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999, backgroundColor: C.card },
   chipOn: { backgroundColor: C.teal },
   chipText: { fontFamily: F.semi, fontSize: 14, color: C.ink },
