@@ -10,11 +10,11 @@ import { Masthead } from "../../components/Masthead";
 import { RoofCard } from "../../components/RoofCard";
 import { Segments } from "../../components/Segments";
 import { currentPrayer } from "../../data/prayer";
-import { Day, Kind, kindsOf, loadDay, Minyan } from "../../data/zmanim";
+import { Day, Kind, kindsOf, loadDay, Minyan, prayerName } from "../../data/zmanim";
 import { C, F, R } from "../../theme";
 
 type View4 = Kind | "zmanim";
-const LABEL: Record<View4, string> = { shacharit: "Shacharit", mincha: "Mincha", arvit: "Arvit", zmanim: "Zmanim" };
+const LABEL: Record<View4, string> = { shacharit: "Shacharit", mincha: "Mincha", arvit: "Maariv", zmanim: "Zmanim" };
 const KINDS: View4[] = ["shacharit", "mincha", "arvit", "zmanim"];
 
 function until(at: number, now: number) {
@@ -39,7 +39,7 @@ function act(m: Minyan, reminded: boolean) {
         : {
             text: "Remind me 10 min before",
             onPress: async () => {
-              const r = await remind(remId(m), new Date(m.at - 10 * 60000), `${m.type} at ${m.time}`, `${m.shul} in 10 minutes`);
+              const r = await remind(remId(m), new Date(m.at - 10 * 60000), `${prayerName(m)} at ${m.time}`, `${m.shul} in 10 minutes`);
               if (r === "denied") Alert.alert("Notifications are off", "Turn them on for GN Events in Settings to get reminders.");
               if (r === "past") Alert.alert("Too late for a reminder", "This minyan starts in less than 10 minutes.");
             },
@@ -50,11 +50,9 @@ function act(m: Minyan, reminded: boolean) {
   if (p?.address) buttons.push({ text: "Directions", onPress: () => Linking.openURL(`https://maps.apple.com/?daddr=${encodeURIComponent(p.address)}`) });
   if (p?.website) buttons.push({ text: "Shul website", onPress: () => Linking.openURL(p.website!) });
   buttons.push({ text: "Close", style: "cancel" });
-  Alert.alert(m.shul, [p?.address, `${m.type} · ${m.time}${m.detail ? ` · ${m.detail}` : ""}`].filter(Boolean).join("\n"), buttons);
+  Alert.alert(m.shul, [p?.address, `${prayerName(m)} · ${m.time}${m.detail ? ` · ${m.detail}` : ""}`].filter(Boolean).join("\n"), buttons);
 }
 
-// "Mincha/Arvit" rows: Mincha with Maariv straight after it.
-const both = (m: Minyan) => kindsOf(m).length > 1;
 const split = (t: string) => [t.split(" ")[0], t.split(" ")[1] ?? ""];
 
 export default function MinyanTab() {
@@ -117,7 +115,7 @@ export default function MinyanTab() {
             </Text>
             <Text style={s.heroShul}>{next.shul}</Text>
             <Text style={s.heroSub}>
-              {next.type}
+              {prayerName(next)}
               {next.detail ? ` · ${next.detail}` : ""}
             </Text>
             <View style={s.until}>
@@ -159,9 +157,9 @@ export default function MinyanTab() {
                     </Text>
                     <View style={{ flex: 1 }}>
                       <Text style={[s.shul, hot && { color: "#000" }]}>{m.shul}</Text>
-                      {both(m) || m.detail ? (
+                      {m.detail ? (
                         <Text style={[s.sub, hot && { color: "#2A6670" }]}>
-                          {[both(m) ? (seg === "arvit" ? "Maariv right after Mincha" : "Mincha, then Maariv") : "", m.detail].filter(Boolean).join(" · ")}
+                          {m.detail}
                         </Text>
                       ) : null}
                     </View>

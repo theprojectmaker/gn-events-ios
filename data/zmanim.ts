@@ -52,14 +52,17 @@ async function page(path: string) {
 
 export type Kind = "shacharit" | "mincha" | "arvit";
 
-// A row can belong to two lists ("Mincha/Arvit" is both).
+// Which list a row goes in. The site's "Mincha/Arvit" rows are Maariv, not a prayer of their own.
 export function kindsOf(m: Minyan): Kind[] {
   const t = m.type.toLowerCase();
-  const k: Kind[] = [];
-  if (/shachar/.test(t)) k.push("shacharit");
-  if (/mincha/.test(t)) k.push("mincha");
-  if (/arvit|maariv|maarev/.test(t)) k.push("arvit");
-  return k.length ? k : ["shacharit"];
+  if (/arvit|maariv|maarev/.test(t)) return ["arvit"];
+  if (/mincha/.test(t)) return ["mincha"];
+  return ["shacharit"];
+}
+
+// The name to show: Arvit and Mincha/Arvit are both just "Maariv".
+export function prayerName(m: Minyan) {
+  return { shacharit: "Shacharit", mincha: "Mincha", arvit: "Maariv" }[kindsOf(m)[0]];
 }
 
 export type Day = { list: Minyan[]; fresh: boolean; tomorrow: boolean };

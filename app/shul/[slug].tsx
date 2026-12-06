@@ -6,7 +6,7 @@ import { DayStrip } from "../../components/DayStrip";
 import { canRemind, remind, unremind, useReminderIds } from "../../data/reminders";
 import { isoDay, places } from "../../data/schedule";
 import { hoursUntil, loadMinyanim, siteDays, useSiteDay } from "../../data/site";
-import type { Minyan } from "../../data/zmanim";
+import { prayerName, type Minyan } from "../../data/zmanim";
 import { C, F, R } from "../../theme";
 
 const remId = (m: Minyan) => `minyan-${m.at}-${m.shul.replace(/[^a-z0-9]/gi, "").slice(0, 24)}`;
@@ -47,13 +47,13 @@ export default function Shul() {
   const tap = (m: Minyan) => {
     if (!canRemind || m.at <= now) return;
     const on = reminders.has(remId(m));
-    Alert.alert(`${m.type} · ${m.time}`, m.detail || place.name, [
+    Alert.alert(`${prayerName(m)} · ${m.time}`, m.detail || place.name, [
       on
         ? { text: "Cancel the reminder", style: "destructive", onPress: () => unremind(remId(m)) }
         : {
             text: "Remind me 10 min before",
             onPress: async () => {
-              const r = await remind(remId(m), new Date(m.at - 10 * 60000), `${m.type} at ${m.time}`, `${place.name} in 10 minutes`);
+              const r = await remind(remId(m), new Date(m.at - 10 * 60000), `${prayerName(m)} at ${m.time}`, `${place.name} in 10 minutes`);
               if (r === "denied") Alert.alert("Notifications are off", "Turn them on for GN Events in Settings to get reminders.");
               if (r === "past") Alert.alert("Too late for a reminder", "This minyan starts in less than 10 minutes.");
             },
@@ -87,7 +87,7 @@ export default function Shul() {
         <View style={s.next}>
           <Text style={s.nextLabel}>NEXT HERE</Text>
           <Text style={s.nextTime}>
-            {next.type} · {next.time}
+            {prayerName(next)} · {next.time}
           </Text>
           <Text style={s.nextSub}>
             {hoursUntil(next.at, now)}
@@ -108,7 +108,7 @@ export default function Shul() {
             return (
               <Pressable key={`${m.at}-${i}`} style={[s.row, i > 0 && s.line, past && { opacity: 0.4 }, m === next && s.hot]} onPress={() => tap(m)}>
                 <View style={[s.pill, { backgroundColor: m.color + "33" }]}>
-                  <Text style={[s.pillText, { color: m === next ? "#000" : C.ink }]}>{m.type}</Text>
+                  <Text style={[s.pillText, { color: m === next ? "#000" : C.ink }]}>{prayerName(m)}</Text>
                 </View>
                 <View style={{ flex: 1 }}>
                   {m.detail ? <Text style={[s.detail, m === next && { color: "#1d4a50" }]}>{m.detail}</Text> : null}

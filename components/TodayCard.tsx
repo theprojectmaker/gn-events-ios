@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { canRemind, useCandleReminders } from "../data/reminders";
 import { clock, isoDay, zmanimFor } from "../data/schedule";
-import { Day, loadDay } from "../data/zmanim";
+import { Day, loadDay, prayerName } from "../data/zmanim";
 import { C, F, R } from "../theme";
 
 function until(at: number, now: number) {
@@ -70,7 +70,7 @@ export function TodayCard() {
           <View style={{ flex: 1 }}>
             <Text style={s.nextLabel}>NEXT MINYAN</Text>
             <Text style={s.nextLine} numberOfLines={1}>
-              {next.type} · {next.time}
+              {prayerName(next)} · {next.time}
             </Text>
             <Text style={s.nextShul} numberOfLines={1}>{next.shul}</Text>
           </View>
