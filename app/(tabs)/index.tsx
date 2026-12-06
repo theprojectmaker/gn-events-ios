@@ -6,10 +6,12 @@ import { Masthead } from "../../components/Masthead";
 import { TodayCard } from "../../components/TodayCard";
 import { useStore } from "../../data/store";
 import { isPast, kindOf } from "../../data/posts";
+import { markAnnouncementsSeen, useMissed } from "../../data/seen";
 import { C, F } from "../../theme";
 
 export default function Home() {
   const { posts, ready, online, refresh, admin, approve, remove } = useStore();
+  const missed = useMissed();
   const [pulling, setPulling] = useState(false);
   const [show, setShow] = useState<"all" | "event" | "announcement">("all");
   const live = posts.filter((p) => p.status !== "pending" && !isPast(p) && (show === "all" || kindOf(p) === show));
@@ -34,6 +36,24 @@ export default function Home() {
         }
       />
       <ScrollView contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={C.teal} />}>
+        {missed.length ? (
+          <View style={s.missed}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.missedTitle}>
+                {missed.length} announcement{missed.length === 1 ? "" : "s"} you missed
+              </Text>
+              <Text style={s.missedSub} numberOfLines={1}>
+                {missed[0].title}
+              </Text>
+            </View>
+            <Pressable style={s.missedBtn} onPress={() => router.navigate("/news")} accessibilityRole="button">
+              <Text style={s.missedBtnText}>See them</Text>
+            </Pressable>
+            <Pressable onPress={() => markAnnouncementsSeen(missed.map((p) => p.createdAt).sort().pop())} hitSlop={12} accessibilityLabel="Dismiss">
+              <Text style={s.missedX}>✕</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <TodayCard />
         <View style={s.chips}>
           {(
@@ -88,6 +108,12 @@ export default function Home() {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   content: { padding: 16, paddingTop: 8, paddingBottom: 130 },
+  missed: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#2A1A15", borderRadius: 22, padding: 14, paddingLeft: 18, marginBottom: 14, borderWidth: 1, borderColor: "#5A3226" },
+  missedTitle: { fontFamily: F.bold, fontSize: 16, color: C.coral },
+  missedSub: { fontFamily: F.reg, fontSize: 13, color: C.sub, marginTop: 2 },
+  missedBtn: { backgroundColor: C.coral, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
+  missedBtnText: { fontFamily: F.bold, fontSize: 14, color: "#000" },
+  missedX: { fontFamily: F.bold, fontSize: 15, color: C.sub },
   chips: { flexDirection: "row", gap: 8, marginTop: 4, marginBottom: 16 },
   chip: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999, backgroundColor: C.card },
   chipOn: { backgroundColor: C.teal },

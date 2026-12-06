@@ -2,7 +2,8 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BookPart, BookReader, heNum } from "./BookReader";
+import { BookPart, heNum } from "./BookReader";
+import { ScrollReader } from "./ScrollReader";
 import { SafeBook } from "./SafeBook";
 import { DailyMishnah, loadMishnah, titleOf } from "../data/mishnah";
 import { chanukahCandlesNow, currentPrayer, hallelToday } from "../data/prayer";
@@ -112,7 +113,7 @@ function SiddurBody() {
           {open.kind === "mishnah" ? (
             mishnah ? (
               <SafeBook>
-                <BookReader key={`mishnah.${mishnah.date}`} parts={mParts} cacheKey={`mishnah.${mishnah.date}`} startItem={0} size={SIZE} head="משנה יומית" flat onItem={() => {}} />
+                <ScrollReader key={`mishnah.${mishnah.date}`} parts={mParts} startItem={0} size={SIZE} head="משנה יומית" onItem={() => {}} />
               </SafeBook>
             ) : (
               <View style={s.msg}>
@@ -132,15 +133,13 @@ function SiddurBody() {
             )
           ) : loaded && sv ? (
             <SafeBook>
-              <BookReader
+              <ScrollReader
                 key={`${nusach}.${sv.id}`}
                 parts={parts}
-                cacheKey={`${nusach}.${sv.id}`}
-                startItem={place[`${nusach}.${sv.id}.v2`] ?? 0}
+                startItem={place[`${nusach}.${sv.id}.v3`] ?? 0}
                 size={SIZE}
                 head={`${HE_SERVICE[sv.id] ?? sv.label} · ${NUSACHOT.find((n) => n.id === nusach)?.label ?? ""}`}
-                flat
-                onItem={(i) => savePlace(`${nusach}.${sv.id}.v2`, i)}
+                onItem={(i) => savePlace(`${nusach}.${sv.id}.v3`, i)}
               />
             </SafeBook>
           ) : (

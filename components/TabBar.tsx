@@ -6,6 +6,7 @@ import { Glass } from "./Glass";
 
 const ICON: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]> = {
   index: ["home", "home-outline"],
+  news: ["megaphone", "megaphone-outline"],
   calendar: ["calendar", "calendar-outline"],
   minyan: ["time", "time-outline"],
   siddur: ["book", "book-outline"],
@@ -33,7 +34,14 @@ export function TabBar({ state, descriptors, navigation }: any) {
                 if (!on && !e.defaultPrevented) navigation.navigate(r.name, r.params);
               }}
             >
-              <Ionicons name={on ? filled : outline} size={23} color={on ? C.teal : C.sub} />
+              <View>
+                <Ionicons name={on ? filled : outline} size={23} color={on ? C.teal : C.sub} />
+                {descriptors[r.key].options.tabBarBadge ? (
+                  <View style={s.badge}>
+                    <Text style={s.badgeText}>{descriptors[r.key].options.tabBarBadge}</Text>
+                  </View>
+                ) : null}
+              </View>
               <Text style={[s.text, on && s.textOn]}>{label}</Text>
             </Pressable>
           );
@@ -50,4 +58,6 @@ const s = StyleSheet.create({
   on: { backgroundColor: "rgba(165,212,218,0.20)" },
   text: { fontFamily: F.semi, fontSize: 10.5, color: C.sub },
   textOn: { color: C.teal },
+  badge: { position: "absolute", top: -4, right: -10, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: C.coral, alignItems: "center", justifyContent: "center" },
+  badgeText: { fontFamily: F.bold, fontSize: 10.5, color: "#000" },
 });
