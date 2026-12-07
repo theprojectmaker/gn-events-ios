@@ -7,7 +7,7 @@ import { BOOK as K, F } from "../theme";
 // A plain, smooth scrolling prayer text. Replaces the page-flip book, which stuttered on phones.
 type Run = { t: string; b?: boolean; s?: boolean };
 type Item =
-  | { k: "title"; ht: string; big: boolean; key: string; state?: "on" | "off"; sub?: string }
+  | { k: "title"; ht: string; big: boolean; key: string; state?: "on" | "off"; sub?: string; minor?: boolean }
   | { k: "line"; runs: Run[]; note: boolean; key: string; mark?: LineMark; dim?: boolean };
 
 function runsOf(h: string): Run[] {
@@ -26,6 +26,13 @@ function runsOf(h: string): Run[] {
 
 const Row = memo(function Row({ item, size, ltr }: { item: Item; size: number; ltr: boolean }) {
   const dir = ltr ? s.ltr : s.rtl;
+  if (item.k === "title" && item.minor) {
+    return (
+      <View style={[s.minorBox, item.state === "off" && s.dim]}>
+        <Text style={[s.minor, { fontSize: size * 0.72 }]}>{item.ht}</Text>
+      </View>
+    );
+  }
   if (item.k === "title") {
     return (
       <View style={[s.titleBox, item.big && { paddingTop: 30 }, item.state === "off" && s.dim]}>
@@ -69,6 +76,7 @@ export function ScrollReader({
   onItem,
   marks,
   note,
+  jump,
 }: {
   parts: BookPart[];
   startItem: number;
@@ -78,6 +86,7 @@ export function ScrollReader({
   onItem: (item: number) => void;
   marks?: PartMark[] | null;
   note?: string;
+  jump?: { item: number; n: number };
 }) {
   const items = useMemo(() => {
     const out: Item[] = [];
@@ -85,9 +94,11 @@ export function ScrollReader({
       const pm = marks?.[pi];
       const off = pm?.part === "off";
       out.push({ k: "title", ht: p.ht, big: !!p.big, key: `t${pi}`, state: pm?.part, sub: p.big && note ? note : undefined });
-      p.lines.forEach((l, li) =>
-        out.push({ k: "line", runs: l.n ? [{ t: l.h }] : runsOf(l.h), note: !!l.n, key: `l${pi}.${li}`, mark: off ? undefined : pm?.lines[li], dim: off })
-      );
+      p.lines.forEach((l, li) => {
+        const key = `l${pi}.${li}`;
+        if (HEAD.test(l.h)) out.push({ k: "title", ht: l.h.replace(HEAD, ""), big: false, minor: true, key, state: off ? "off" : undefined });
+        else out.push({ k: "line", runs: l.n ? [{ t: l.h }] : runsOf(l.h), note: !!l.n, key, mark: off ? undefined : pm?.lines[li], dim: off });
+      });
     });
     return out;
   }, [parts, marks, note]);
@@ -128,6 +139,15 @@ export function ScrollReader({
     []
   );
 
+  // The contents list asked to go somewhere.
+  useEffect(() => {
+    if (!jump) return;
+    const index = Math.min(Math.max(0, jump.item), items.length - 1);
+    list.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
+    top.current = index;
+    save.current(index);
+  }, [jump, items.length]);
+
   const render = useCallback(({ item }: { item: Item }) => <Row item={item} size={size} ltr={ltr} />, [size, ltr]);
 
   return (
@@ -160,6 +180,23 @@ export function ScrollReader({
   );
 }
 
+const HEAD = /^\s*#{2,}\s*/;
+
+// Every section and its small headings, with where each starts in the list.
+export function contentsOf(parts: BookPart[]) {
+  const out: { label: string; item: number; part: number; minor: boolean }[] = [];
+  let n = 0;
+  parts.forEach((p, pi) => {
+    if (!p.big) out.push({ label: p.ht || p.t, item: n, part: pi, minor: false });
+    n++;
+    p.lines.forEach((l) => {
+      if (HEAD.test(l.h)) out.push({ label: l.h.replace(HEAD, ""), item: n, part: pi, minor: true });
+      n++;
+    });
+  });
+  return out;
+}
+
 const VIEW = { itemVisiblePercentThreshold: 50, minimumViewTime: 250 };
 
 const s = StyleSheet.create({
@@ -183,5 +220,7 @@ const s = StyleSheet.create({
   boxLast: { borderBottomWidth: 1.5, borderBottomLeftRadius: 14, borderBottomRightRadius: 14, paddingBottom: 10, marginBottom: 12 },
   tag: { fontFamily: F.bold, fontSize: 10, letterSpacing: 0.8, color: "#000", backgroundColor: K.accent, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, overflow: "hidden", marginBottom: 6, alignSelf: "center" },
   tagOff: { fontFamily: F.semi, fontSize: 10, color: K.mute, marginBottom: 4 },
+  minorBox: { alignItems: "center", paddingTop: 14, paddingBottom: 6 },
+  minor: { fontFamily: F.heBold, color: K.accent, opacity: 0.85, textAlign: "center" },
   sub: { fontFamily: F.semi, fontSize: 12, color: K.accent, textAlign: "center", marginTop: 10, lineHeight: 18 },
 });

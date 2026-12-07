@@ -3,6 +3,7 @@ import { useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { DayStrip } from "../../components/DayStrip";
+import { toggleMyShul, useMyShuls } from "../../data/favorites";
 import { canRemind, remind, unremind, useReminderIds } from "../../data/reminders";
 import { isoDay, places } from "../../data/schedule";
 import { hoursUntil, loadMinyanim, siteDays, useSiteDay } from "../../data/site";
@@ -22,6 +23,7 @@ export default function Shul() {
   const [picked, setPicked] = useState(() => isoDay(new Date()));
   const got = useSiteDay(loadMinyanim, picked);
   const reminders = useReminderIds();
+  const my = useMyShuls();
 
   useLayoutEffect(() => nav.setOptions({ title: place?.name ?? "Shul" }), [nav, place?.name]);
   useEffect(() => {
@@ -71,6 +73,10 @@ export default function Shul() {
           <Pressable style={[s.btn, s.btnMain]} onPress={maps} accessibilityRole="button">
             <Ionicons name="navigate" size={16} color="#000" />
             <Text style={[s.btnText, { color: "#000" }]}>Directions</Text>
+          </Pressable>
+          <Pressable style={[s.btn, my.has(place.name) && s.btnOn]} onPress={() => toggleMyShul(place.name)} accessibilityRole="button" accessibilityLabel={my.has(place.name) ? "Remove from my shuls" : "Add to my shuls"}>
+            <Ionicons name={my.has(place.name) ? "star" : "star-outline"} size={16} color={my.has(place.name) ? C.teal : C.ink} />
+            <Text style={s.btnText}>{my.has(place.name) ? "My shul" : "Add to my shuls"}</Text>
           </Pressable>
           {place.website ? (
             <Pressable style={s.btn} onPress={() => Linking.openURL(place.website!)} accessibilityRole="button">
@@ -134,7 +140,8 @@ const s = StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: R.card, padding: 18, borderWidth: 1, borderColor: C.line },
   name: { fontFamily: F.black, fontSize: 24, letterSpacing: -0.4, color: C.ink },
   addr: { fontFamily: F.reg, fontSize: 14, color: C.sub, marginTop: 4 },
-  btns: { flexDirection: "row", gap: 8, marginTop: 14 },
+  btns: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
+  btnOn: { borderWidth: 1, borderColor: C.teal },
   btn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 10, borderRadius: R.pill, backgroundColor: "#16262A" },
   btnMain: { backgroundColor: C.teal },
   btnText: { fontFamily: F.bold, fontSize: 14, color: C.ink },

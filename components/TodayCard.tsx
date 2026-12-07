@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { useMyShuls } from "../data/favorites";
 import { canRemind, useCandleReminders } from "../data/reminders";
 import { clock, isoDay, zmanimFor } from "../data/schedule";
 import { Day, loadDay, prayerName } from "../data/zmanim";
@@ -20,6 +21,7 @@ export function TodayCard() {
   const [now, setNow] = useState(Date.now());
   const [day, setDay] = useState<Day | null>(null);
   const [candles, setCandles] = useCandleReminders();
+  const my = useMyShuls();
   useEffect(() => {
     loadDay().then(setDay).catch(() => {});
     const t = setInterval(() => setNow(Date.now()), 30000);
@@ -36,7 +38,9 @@ export function TodayCard() {
   const tonightChanukah = tm?.chanukah ?? 0;
 
   const special = z?.yomTov ?? (z?.parsha ? `Parshat ${z.parsha}` : "");
-  const next = day?.list.find((m) => m.at > now);
+  // With starred shuls, the next minyan at one of them (if there is one left today); otherwise any.
+  const mineNext = my.list.length ? day?.list.find((m) => m.at > now && my.has(m.shul)) : undefined;
+  const next = mineNext ?? day?.list.find((m) => m.at > now);
 
   const times: [string, number | undefined][] = [
     ["Sunrise", t("Sunrise")],
@@ -68,7 +72,7 @@ export function TodayCard() {
       {next ? (
         <Pressable style={s.next} onPress={() => router.navigate("/minyan")} accessibilityRole="button">
           <View style={{ flex: 1 }}>
-            <Text style={s.nextLabel}>NEXT MINYAN</Text>
+            <Text style={s.nextLabel}>{mineNext ? "NEXT AT YOUR SHUL" : "NEXT MINYAN"}</Text>
             <Text style={s.nextLine} numberOfLines={1}>
               {prayerName(next)} · {next.time}
             </Text>

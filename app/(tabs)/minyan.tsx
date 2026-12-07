@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useMyShuls } from "../../data/favorites";
 import { canRemind, remind, unremind, useReminderIds } from "../../data/reminders";
 import { isoDay, places } from "../../data/schedule";
 import { loadMinyanim, loadZmanim, siteDays, useSiteDay } from "../../data/site";
@@ -65,6 +66,9 @@ export default function MinyanTab() {
   const days = siteDays(new Date(now));
   const [picked, setPicked] = useState(() => isoDay(new Date()));
   const reminders = useReminderIds();
+  const my = useMyShuls();
+  const [onlyMine, setOnlyMine] = useState(false);
+  const mineOn = onlyMine && my.list.length > 0;
   const isToday = picked === days[0];
   const dayList = useSiteDay(loadMinyanim, picked, tick);
   const zList = useSiteDay(loadZmanim, picked, tick);
@@ -90,9 +94,9 @@ export default function MinyanTab() {
     return () => clearInterval(t);
   }, [load]);
 
-  const next = (day?.list ?? []).find((m) => m.at > now);
+  const next = (day?.list ?? []).find((m) => m.at > now && (!mineOn || my.has(m.shul)));
   const all = useMemo(() => dayList?.data ?? [], [dayList]);
-  const rows = useMemo(() => (seg === "zmanim" ? [] : all.filter((m) => kindsOf(m).includes(seg))), [all, seg]);
+  const rows = useMemo(() => (seg === "zmanim" ? [] : all.filter((m) => kindsOf(m).includes(seg) && (!mineOn || my.has(m.shul)))), [all, seg, mineOn, my]);
   const nextInList = isToday ? rows.find((m) => m.at > now) : undefined;
 
   const [n, ap] = next ? split(next.time) : ["", ""];
@@ -108,7 +112,7 @@ export default function MinyanTab() {
         <View style={{ height: 16 }} />
         {!isToday ? null : next ? (
           <RoofCard>
-            <Text style={s.eyebrow}>NEXT MINYAN{day?.tomorrow ? " · TOMORROW" : ""}</Text>
+            <Text style={s.eyebrow}>NEXT MINYAN{mineOn ? " AT YOUR SHULS" : ""}{day?.tomorrow ? " · TOMORROW" : ""}</Text>
             <Text style={s.heroTime}>
               {n}
               <Text style={s.heroAmpm}> {ap}</Text>
@@ -129,6 +133,20 @@ export default function MinyanTab() {
         <View style={s.seg}>
           <Segments options={KINDS.map((k) => LABEL[k])} value={LABEL[seg]} onChange={(l) => setSeg(KINDS.find((k) => LABEL[k] === l)!)} />
         </View>
+        {seg !== "zmanim" ? (
+          my.list.length ? (
+            <View style={s.mineRow}>
+              <Pressable style={[s.mineChip, !mineOn && s.mineChipOn]} onPress={() => setOnlyMine(false)} accessibilityRole="button">
+                <Text style={[s.mineText, !mineOn && { color: "#000" }]}>All shuls</Text>
+              </Pressable>
+              <Pressable style={[s.mineChip, mineOn && s.mineChipOn]} onPress={() => setOnlyMine(true)} accessibilityRole="button">
+                <Text style={[s.mineText, mineOn && { color: "#000" }]}>★ My shuls · {my.list.length}</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Text style={s.tip}>Tip: star your shul on its page to see only its times.</Text>
+          )
+        ) : null}
         {seg === "zmanim" ? (
           <View style={{ marginTop: 16 }}>
             <ZmanimList iso={picked} list={zList?.data ?? null} now={now} live={!!zList?.live} />
@@ -136,7 +154,7 @@ export default function MinyanTab() {
         ) : !dayList ? (
           <Text style={s.empty}>Loading…</Text>
         ) : !rows.length ? (
-          <Text style={s.empty}>{all.length ? `No ${LABEL[seg]} listed for this day.` : "Can't load this day's minyanim. Pull down to try again."}</Text>
+          <Text style={s.empty}>{all.length ? `No ${LABEL[seg]} listed${mineOn ? " at your shuls" : ""} for this day.` : "Can't load this day's minyanim. Pull down to try again."}</Text>
         ) : (
           <>
             <View style={s.list}>
@@ -156,7 +174,10 @@ export default function MinyanTab() {
                       <Text style={s.ampm}> {t2}</Text>
                     </Text>
                     <View style={{ flex: 1 }}>
-                      <Text style={[s.shul, hot && { color: "#000" }]}>{m.shul}</Text>
+                      <Text style={[s.shul, hot && { color: "#000" }]}>
+                        {my.has(m.shul) ? "★ " : ""}
+                        {m.shul}
+                      </Text>
                       {m.detail ? (
                         <Text style={[s.sub, hot && { color: "#2A6670" }]}>
                           {m.detail}
@@ -182,13 +203,16 @@ export default function MinyanTab() {
         <Text style={s.shulsTitle}>Shuls</Text>
         <View style={s.shuls}>
           {[...places]
-            .sort((a, b) => a.name.localeCompare(b.name))
+            .sort((a, b) => Number(my.has(b.name)) - Number(my.has(a.name)) || a.name.localeCompare(b.name))
             .map((p, i) => (
               <Pressable key={p.slug} style={[s.shulRow, i > 0 && s.shulLine]} onPress={() => router.push(`/shul/${p.slug}`)} accessibilityRole="button">
                 <View style={{ flex: 1 }}>
-                  <Text style={s.shulName}>{p.name}</Text>
+                  <Text style={s.shulName}>
+                    {my.has(p.name) ? <Text style={{ color: C.teal }}>★ </Text> : null}
+                    {p.name}
+                  </Text>
                   <Text style={s.shulAddr} numberOfLines={1}>
-                    {p.address.replace(/, NY d{5}$/, "")}
+                    {p.address.replace(/, NY \d{5}$/, "")}
                   </Text>
                 </View>
                 <Text style={s.chev}>›</Text>
@@ -229,4 +253,9 @@ const s = StyleSheet.create({
   shulAddr: { fontFamily: F.reg, fontSize: 12, color: C.sub, marginTop: 1 },
   chev: { fontFamily: F.bold, fontSize: 20, color: C.sub },
   note: { fontFamily: F.reg, fontSize: 12, color: C.sub, textAlign: "center", marginTop: 16 },
+  mineRow: { flexDirection: "row", gap: 8, marginTop: 12 },
+  mineChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: R.pill, backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
+  mineChipOn: { backgroundColor: C.teal, borderColor: C.teal },
+  mineText: { fontFamily: F.bold, fontSize: 13, color: C.ink },
+  tip: { fontFamily: F.reg, fontSize: 12, color: C.sub, marginTop: 12, marginLeft: 6 },
 });

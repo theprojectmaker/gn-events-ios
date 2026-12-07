@@ -1,10 +1,10 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Dimensions, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookPart, heNum } from "./BookReader";
 import { SettingsButton } from "./Masthead";
-import { ScrollReader } from "./ScrollReader";
+import { contentsOf, ScrollReader } from "./ScrollReader";
 import { SafeBook } from "./SafeBook";
 import { DailyMishnah, loadMishnah, titleOf } from "../data/mishnah";
 import { chanukahCandlesNow, currentPrayer, hallelToday } from "../data/prayer";
@@ -104,6 +104,13 @@ function SiddurBody() {
   // Day-only additions (Al Hanisim, Yaaleh Veyavo, ...): boxed when said today, grayed out when not.
   const marks = useMemo(() => (sv ? markParts(parts, sv.id, now) : null), [parts, sv, now]);
   const note = useMemo(() => (sv ? todayNote(sv.id, now) : ""), [sv, now]);
+  const contents = useMemo(() => contentsOf(parts), [parts]);
+  const [toc, setToc] = useState(false);
+  const [jump, setJump] = useState<{ item: number; n: number } | undefined>(undefined);
+  const go = (item: number) => {
+    setToc(false);
+    setJump((j) => ({ item, n: (j?.n ?? 0) + 1 }));
+  };
 
   // ---- the book ----
   if (open) {
@@ -113,8 +120,35 @@ function SiddurBody() {
           <Pressable onPress={() => setOpen(null)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back to the menu">
             <Text style={s.back}>‹ תפריט</Text>
           </Pressable>
+          {open.kind === "prayer" && contents.length > 1 ? (
+            <Pressable onPress={() => setToc(true)} hitSlop={10} style={s.tocBtn} accessibilityRole="button" accessibilityLabel="Jump to a section">
+              <Text style={s.tocBtnText}>☰ תוכן</Text>
+            </Pressable>
+          ) : null}
           <Text style={s.barTitle}>{open.kind === "mishnah" ? "משנה יומית" : HE_SERVICE[open.id] ?? open.id}</Text>
         </View>
+        <Modal visible={toc} transparent animationType="slide" onRequestClose={() => setToc(false)}>
+          <Pressable style={s.tocShade} onPress={() => setToc(false)} accessibilityLabel="Close" />
+          <View style={[s.tocSheet, { paddingBottom: insets.bottom + 12 }]}>
+            <View style={s.tocHead}>
+              <Pressable onPress={() => setToc(false)} hitSlop={10} accessibilityRole="button">
+                <Text style={s.back}>סגור</Text>
+              </Pressable>
+              <Text style={s.tocTitle}>תוכן · {open.kind === "prayer" ? HE_SERVICE[open.id] ?? open.id : ""}</Text>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
+              {contents.map((c, i) => {
+                const st = marks?.[c.part]?.part;
+                return (
+                  <Pressable key={i} style={[s.tocRow, c.minor && s.tocMinor, st === "off" && { opacity: 0.4 }]} onPress={() => go(c.item)} accessibilityRole="button">
+                    {st === "on" && !c.minor ? <Text style={s.tocTag}>היום</Text> : <View />}
+                    <Text style={[s.tocLabel, c.minor && s.tocLabelMinor]}>{c.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </Modal>
         <View style={[s.book, { marginBottom: reserve }]}>
           {open.kind === "mishnah" ? (
             mishnah ? (
@@ -148,6 +182,7 @@ function SiddurBody() {
                 onItem={(i) => savePlace(`${nusach}.${sv.id}.v3`, i)}
                 marks={marks}
                 note={note}
+                jump={jump}
               />
             </SafeBook>
           ) : (
@@ -229,6 +264,17 @@ const s = StyleSheet.create({
   back: { fontFamily: F.he, fontSize: 19, color: C.teal },
   barTitle: { fontFamily: F.he, fontSize: 19, color: C.ink },
   book: { flex: 1 },
+  tocBtn: { backgroundColor: "#182123", borderRadius: R.pill, paddingHorizontal: 14, paddingVertical: 6 },
+  tocBtnText: { fontFamily: F.he, fontSize: 16, color: C.teal },
+  tocShade: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)" },
+  tocSheet: { maxHeight: "75%", backgroundColor: "#141C1E", borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: 1, borderColor: C.line, paddingHorizontal: 18, paddingTop: 14 },
+  tocHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  tocTitle: { fontFamily: F.heBold, fontSize: 20, color: C.ink },
+  tocRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  tocMinor: { paddingVertical: 8, paddingRight: 18 },
+  tocLabel: { fontFamily: F.he, fontSize: 20, color: C.ink, textAlign: "right" },
+  tocLabelMinor: { fontSize: 16, color: C.sub },
+  tocTag: { fontFamily: F.he, fontSize: 12, color: "#000", backgroundColor: C.teal, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, overflow: "hidden" },
   title: { fontFamily: F.heBold, fontSize: 42, color: C.ink, textAlign: "right", marginBottom: 18 },
   nusach: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, marginBottom: 6 },
   nTab: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: R.pill, backgroundColor: "#182123" },
