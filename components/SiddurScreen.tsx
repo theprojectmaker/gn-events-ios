@@ -8,6 +8,7 @@ import { ScrollReader } from "./ScrollReader";
 import { SafeBook } from "./SafeBook";
 import { DailyMishnah, loadMishnah, titleOf } from "../data/mishnah";
 import { chanukahCandlesNow, currentPrayer, hallelToday } from "../data/prayer";
+import { markParts, todayNote } from "../data/occasions";
 import { HE_SERVICE, NUSACHOT, savePlace, setSiddur, useBook, useSiddur } from "../data/siddur";
 import { TEXT_SIZE, usePrefs } from "../data/prefs";
 import { BOOK as K, C, F, R } from "../theme";
@@ -100,6 +101,9 @@ function SiddurBody() {
     () => (sv ? [{ t: sv.label, ht: HE_SERVICE[sv.id] ?? sv.label, hs: "", es: "", lines: [], big: true }, ...sv.parts] : []),
     [nusach, sv?.id],
   );
+  // Day-only additions (Al Hanisim, Yaaleh Veyavo, ...): boxed when said today, grayed out when not.
+  const marks = useMemo(() => (sv ? markParts(parts, sv.id, now) : null), [parts, sv, now]);
+  const note = useMemo(() => (sv ? todayNote(sv.id, now) : ""), [sv, now]);
 
   // ---- the book ----
   if (open) {
@@ -142,6 +146,8 @@ function SiddurBody() {
                 size={SIZE}
                 head={`${HE_SERVICE[sv.id] ?? sv.label} · ${NUSACHOT.find((n) => n.id === nusach)?.label ?? ""}`}
                 onItem={(i) => savePlace(`${nusach}.${sv.id}.v3`, i)}
+                marks={marks}
+                note={note}
               />
             </SafeBook>
           ) : (

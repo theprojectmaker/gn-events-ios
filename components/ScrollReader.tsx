@@ -1,11 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, StyleSheet, Text, View, ViewToken } from "react-native";
 import type { BookPart } from "./BookReader";
+import type { LineMark, PartMark } from "../data/occasions";
 import { BOOK as K, F } from "../theme";
 
 // A plain, smooth scrolling prayer text. Replaces the page-flip book, which stuttered on phones.
 type Run = { t: string; b?: boolean; s?: boolean };
-type Item = { k: "title"; ht: string; big: boolean; key: string } | { k: "line"; runs: Run[]; note: boolean; key: string };
+type Item =
+  | { k: "title"; ht: string; big: boolean; key: string; state?: "on" | "off"; sub?: string }
+  | { k: "line"; runs: Run[]; note: boolean; key: string; mark?: LineMark; dim?: boolean };
 
 function runsOf(h: string): Run[] {
   const out: Run[] = [];
@@ -25,21 +28,35 @@ const Row = memo(function Row({ item, size, ltr }: { item: Item; size: number; l
   const dir = ltr ? s.ltr : s.rtl;
   if (item.k === "title") {
     return (
-      <View style={[s.titleBox, item.big && { paddingTop: 30 }]}>
+      <View style={[s.titleBox, item.big && { paddingTop: 30 }, item.state === "off" && s.dim]}>
+        {item.state === "on" ? <Text style={s.tag}>אומרים היום</Text> : item.state === "off" ? <Text style={s.tagOff}>לא אומרים היום</Text> : null}
         <Text style={[s.title, { fontSize: item.big ? size * 1.6 : size * 0.95 }]}>{item.ht}</Text>
         {item.big ? null : <View style={s.rule} />}
+        {item.sub ? <Text style={s.sub}>{item.sub}</Text> : null}
       </View>
     );
   }
-  if (item.note) return <Text style={[s.note, dir, { fontSize: size * 0.6, lineHeight: size * 0.95 }]}>{item.runs.map((r) => r.t).join("")}</Text>;
-  return (
-    <Text style={[ltr ? s.en : s.he, dir, { fontSize: ltr ? size * 0.75 : size, lineHeight: ltr ? size * 1.15 : size * 1.55 }]}>
+  const m = item.mark;
+  const hot = !!m?.on;
+  const body = item.note ? (
+    <Text style={[s.note, dir, { fontSize: size * 0.6, lineHeight: size * 0.95 }, hot && s.noteOn, m && { marginBottom: 0 }]}>{item.runs.map((r) => r.t).join("")}</Text>
+  ) : (
+    <Text style={[ltr ? s.en : s.he, dir, { fontSize: ltr ? size * 0.75 : size, lineHeight: ltr ? size * 1.15 : size * 1.55 }, hot && (ltr ? s.enBold : s.bold), m && { marginBottom: 0 }]}>
       {item.runs.map((r, i) => (
         <Text key={i} style={[r.b && (ltr ? s.enBold : s.bold), r.s && { fontSize: size * 0.7, color: K.mute }]}>
           {r.t}
         </Text>
       ))}
     </Text>
+  );
+  if (!m) return item.dim ? <View style={s.dim}>{body}</View> : body;
+  // Said today: one box around the whole addition. Not today: grayed out.
+  if (!hot) return <View style={[s.dim, { paddingBottom: m.last ? 10 : 6 }]}>{body}</View>;
+  return (
+    <View style={[s.box, m.first && s.boxFirst, m.last && s.boxLast]}>
+      {m.first ? <Text style={[s.tag, { alignSelf: ltr ? "flex-start" : "flex-end" }]}>אומרים היום</Text> : null}
+      {body}
+    </View>
   );
 });
 
@@ -50,6 +67,8 @@ export function ScrollReader({
   head,
   ltr = false,
   onItem,
+  marks,
+  note,
 }: {
   parts: BookPart[];
   startItem: number;
@@ -57,15 +76,21 @@ export function ScrollReader({
   head: string;
   ltr?: boolean;
   onItem: (item: number) => void;
+  marks?: PartMark[] | null;
+  note?: string;
 }) {
   const items = useMemo(() => {
     const out: Item[] = [];
     parts.forEach((p, pi) => {
-      out.push({ k: "title", ht: p.ht, big: !!p.big, key: `t${pi}` });
-      p.lines.forEach((l, li) => out.push({ k: "line", runs: l.n ? [{ t: l.h }] : runsOf(l.h), note: !!l.n, key: `l${pi}.${li}` }));
+      const pm = marks?.[pi];
+      const off = pm?.part === "off";
+      out.push({ k: "title", ht: p.ht, big: !!p.big, key: `t${pi}`, state: pm?.part, sub: p.big && note ? note : undefined });
+      p.lines.forEach((l, li) =>
+        out.push({ k: "line", runs: l.n ? [{ t: l.h }] : runsOf(l.h), note: !!l.n, key: `l${pi}.${li}`, mark: off ? undefined : pm?.lines[li], dim: off })
+      );
     });
     return out;
-  }, [parts]);
+  }, [parts, marks, note]);
   // Read the saved place once. Later saves must not move the list while someone is scrolling.
   const [start] = useState(() => Math.min(Math.max(0, startItem), Math.max(0, items.length - 1)));
   const list = useRef<FlatList<Item>>(null);
@@ -151,4 +176,12 @@ const s = StyleSheet.create({
   en: { fontFamily: F.reg, color: K.ink, marginBottom: 10 },
   enBold: { fontFamily: F.bold },
   note: { fontFamily: F.reg, color: K.mute, marginBottom: 8, fontStyle: "italic" },
+  noteOn: { fontFamily: F.bold, color: K.accent, fontStyle: "normal" },
+  dim: { opacity: 0.3 },
+  box: { borderLeftWidth: 1.5, borderRightWidth: 1.5, borderColor: K.accent, backgroundColor: "rgba(165,212,218,0.08)", paddingHorizontal: 12, paddingBottom: 6 },
+  boxFirst: { borderTopWidth: 1.5, borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingTop: 8, marginTop: 4 },
+  boxLast: { borderBottomWidth: 1.5, borderBottomLeftRadius: 14, borderBottomRightRadius: 14, paddingBottom: 10, marginBottom: 12 },
+  tag: { fontFamily: F.bold, fontSize: 10, letterSpacing: 0.8, color: "#000", backgroundColor: K.accent, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, overflow: "hidden", marginBottom: 6, alignSelf: "center" },
+  tagOff: { fontFamily: F.semi, fontSize: 10, color: K.mute, marginBottom: 4 },
+  sub: { fontFamily: F.semi, fontSize: 12, color: K.accent, textAlign: "center", marginTop: 10, lineHeight: 18 },
 });
