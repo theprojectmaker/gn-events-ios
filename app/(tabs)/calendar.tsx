@@ -73,12 +73,18 @@ export default function CalendarTab() {
           </Pressable>
         </View>
         <View style={s.grid}>
-          {DOW.map((d, i) => (
-            <Text key={i} style={s.dow}>
-              {d}
-            </Text>
-          ))}
-          {cells.map((iso, i) => {
+          {/* One row per week, always 7 equal cells, so a day can never wrap into the wrong column. */}
+          <View style={s.week}>
+            {DOW.map((d, i) => (
+              <Text key={i} style={s.dow} maxFontSizeMultiplier={1.2}>
+                {d}
+              </Text>
+            ))}
+          </View>
+          {Array.from({ length: cells.length / 7 }, (_, w) => (
+            <View key={w} style={s.week}>
+          {cells.slice(w * 7, w * 7 + 7).map((iso, j) => {
+            const i = w * 7 + j;
             if (!iso) return <View key={i} style={s.cell} />;
             const on = iso === picked;
             const c = candle(iso);
@@ -86,11 +92,11 @@ export default function CalendarTab() {
             return (
               <Pressable key={i} style={s.cell} onPress={() => setPicked(iso)}>
                 <View style={[s.day, on && s.dayOn, iso === today && !on && s.dayToday]}>
-                  <Text style={[s.dayText, on && { color: "#000" }]}>{Number(iso.slice(8))}</Text>
+                  <Text style={[s.dayText, on && { color: "#000" }]} maxFontSizeMultiplier={1.2}>{Number(iso.slice(8))}</Text>
                 </View>
                 <View style={s.under}>
                   {c ? (
-                    <Text style={[s.candle, on && { color: C.ink }]}>{c.time.replace(" PM", "")}</Text>
+                    <Text style={[s.candle, on && { color: C.ink }]} maxFontSizeMultiplier={1.1} numberOfLines={1}>{c.time.replace(" PM", "")}</Text>
                   ) : (
                     <>
                       {hol ? <View style={[s.dot, { backgroundColor: C.coral }]} /> : null}
@@ -101,6 +107,8 @@ export default function CalendarTab() {
               </Pressable>
             );
           })}
+            </View>
+          ))}
         </View>
         <View style={s.legend}>
           <View style={s.legendItem}>
@@ -164,9 +172,10 @@ const s = StyleSheet.create({
   month: { fontFamily: F.black, fontSize: 24, letterSpacing: -0.5, color: C.ink },
   arrow: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.card, alignItems: "center", justifyContent: "center" },
   arrowText: { fontFamily: F.bold, fontSize: 24, lineHeight: 26, color: C.teal },
-  grid: { flexDirection: "row", flexWrap: "wrap", backgroundColor: C.card, borderRadius: 26, padding: 8 },
-  dow: { width: `${100 / 7}%`, textAlign: "center", fontFamily: F.semi, fontSize: 12, color: C.sub, paddingVertical: 8 },
-  cell: { width: `${100 / 7}%`, alignItems: "center", paddingVertical: 3 },
+  grid: { backgroundColor: C.card, borderRadius: 26, padding: 8 },
+  week: { flexDirection: "row" },
+  dow: { flex: 1, minWidth: 0, textAlign: "center", fontFamily: F.semi, fontSize: 12, color: C.sub, paddingVertical: 8 },
+  cell: { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 3, overflow: "hidden" },
   day: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
   dayOn: { backgroundColor: C.teal },
   dayToday: { borderWidth: 1.5, borderColor: C.teal },
