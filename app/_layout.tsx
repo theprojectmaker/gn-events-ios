@@ -11,6 +11,7 @@ import { NotoSerifHebrew_500Medium } from "@expo-google-fonts/noto-serif-hebrew/
 import { NotoSerifHebrew_700Bold } from "@expo-google-fonts/noto-serif-hebrew/700Bold";
 import { MishnahBanner } from "../components/MishnahBanner";
 import { MissedSheet } from "../components/MissedSheet";
+import { Welcome } from "../components/Welcome";
 import { useOtaUpdate } from "../data/ota";
 import "../data/siddur";
 import { topUpReminders } from "../data/reminders";
@@ -63,6 +64,7 @@ export default function RootLayout() {
         <Stack.Screen name="review" options={{ title: "Posting applications" }} />
       </Stack>
       <MissedSheet />
+      <Welcome />
       <MishnahBanner />
     </StoreProvider>
   );

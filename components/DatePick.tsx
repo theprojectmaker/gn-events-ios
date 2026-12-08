@@ -18,6 +18,9 @@ export function DatePick({ label, value, onChange, min, open, onOpen }: { label:
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   for (let d = 1; d <= days; d++) cells.push(isoDay(new Date(month.getFullYear(), month.getMonth(), d)));
   while (cells.length % 7) cells.push(null);
+  const weeks: (string | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  const today = isoDay(new Date());
   const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
 
   return (
@@ -37,11 +40,14 @@ export function DatePick({ label, value, onChange, min, open, onOpen }: { label:
               <Text style={s.arrowText}>›</Text>
             </Pressable>
           </View>
-          <View style={s.grid}>
+          <View style={s.week}>
             {DOW.map((d, i) => (
-              <Text key={i} style={s.dow}>{d}</Text>
+              <Text key={i} style={s.dow} maxFontSizeMultiplier={1.2} numberOfLines={1}>{d}</Text>
             ))}
-            {cells.map((iso, i) => {
+          </View>
+          {weeks.map((wk, w) => (
+          <View key={w} style={s.week}>
+            {wk.map((iso, i) => {
               if (!iso) return <View key={i} style={s.cell} />;
               const off = !!min && iso < min;
               const on = iso === value;
@@ -55,13 +61,14 @@ export function DatePick({ label, value, onChange, min, open, onOpen }: { label:
                     onOpen(false);
                   }}
                 >
-                  <View style={[s.day, on && s.dayOn]}>
-                    <Text style={[s.dayText, on && { color: "#000" }, off && { opacity: 0.25 }]}>{Number(iso.slice(8))}</Text>
+                  <View style={[s.day, iso === today && !on && s.dayToday, on && s.dayOn]}>
+                    <Text style={[s.dayText, on && { color: "#000" }, off && { opacity: 0.25 }]} maxFontSizeMultiplier={1.2} numberOfLines={1}>{Number(iso.slice(8))}</Text>
                   </View>
                 </Pressable>
               );
             })}
           </View>
+          ))}
           {value ? (
             <Pressable
               onPress={() => {
@@ -88,11 +95,12 @@ const s = StyleSheet.create({
   arrow: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#000" },
   arrowText: { fontFamily: F.bold, fontSize: 20, lineHeight: 22, color: C.teal },
   month: { fontFamily: F.bold, fontSize: 16, color: C.ink },
-  grid: { flexDirection: "row", flexWrap: "wrap" },
-  dow: { width: `${100 / 7}%`, textAlign: "center", fontFamily: F.semi, fontSize: 11, color: C.sub, paddingVertical: 6 },
-  cell: { width: `${100 / 7}%`, alignItems: "center", paddingVertical: 2 },
-  day: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  week: { flexDirection: "row" },
+  dow: { flex: 1, minWidth: 0, textAlign: "center", fontFamily: F.semi, fontSize: 11, color: C.sub, paddingVertical: 6 },
+  cell: { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 2, overflow: "hidden" },
+  day: { width: "100%", maxWidth: 38, aspectRatio: 1, borderRadius: 19, alignItems: "center", justifyContent: "center" },
   dayOn: { backgroundColor: C.teal },
+  dayToday: { borderWidth: 1.5, borderColor: C.teal },
   dayText: { fontFamily: F.semi, fontSize: 15, color: C.ink },
   clear: { alignSelf: "center", padding: 8 },
   clearText: { fontFamily: F.semi, fontSize: 13, color: C.deep },

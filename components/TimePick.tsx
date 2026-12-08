@@ -28,28 +28,30 @@ export function TimePick({ label, value, onChange, open, onOpen, clearable }: { 
       </Pressable>
       {open ? (
         <View style={s.panel}>
-          <View style={s.grid}>
-            {HOURS.map((h) => (
+          {[HOURS.slice(0, 6), HOURS.slice(6)].map((row, r) => (
+          <View key={r} style={s.row}>
+            {row.map((h) => (
               <Pressable key={h} style={[s.chip, value && cur.h === h && s.on]} onPress={() => set({ h, pm: h === 12 || h < 7 ? true : cur.pm })}>
-                <Text style={[s.chipText, value && cur.h === h && s.onText]}>{h}</Text>
+                <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={[s.chipText, value && cur.h === h && s.onText]}>{h}</Text>
               </Pressable>
             ))}
           </View>
+          ))}
           <View style={s.row}>
             {MINS.map((m) => (
               <Pressable key={m} style={[s.chip, s.wide, value && cur.m === m && s.on]} onPress={() => set({ m })}>
-                <Text style={[s.chipText, value && cur.m === m && s.onText]}>:{m}</Text>
+                <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={[s.chipText, value && cur.m === m && s.onText]}>:{m}</Text>
               </Pressable>
             ))}
           </View>
           <View style={s.row}>
             {[false, true].map((pm) => (
               <Pressable key={String(pm)} style={[s.chip, s.wide, value && cur.pm === pm && s.on]} onPress={() => set({ pm })}>
-                <Text style={[s.chipText, value && cur.pm === pm && s.onText]}>{pm ? "PM" : "AM"}</Text>
+                <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={[s.chipText, value && cur.pm === pm && s.onText]}>{pm ? "PM" : "AM"}</Text>
               </Pressable>
             ))}
             <Pressable style={[s.chip, s.wide, s.done]} onPress={() => (value ? onOpen(false) : (set({}), onOpen(false)))}>
-              <Text style={[s.chipText, { color: "#000" }]}>Done</Text>
+              <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={[s.chipText, { color: "#000" }]}>Done</Text>
             </Pressable>
           </View>
           {clearable && value ? (
@@ -70,8 +72,8 @@ const s = StyleSheet.create({
   panel: { backgroundColor: C.card, borderRadius: 18, padding: 12, marginTop: 8, gap: 8 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   row: { flexDirection: "row", gap: 6 },
-  chip: { width: "15%", flexGrow: 1, alignItems: "center", paddingVertical: 10, borderRadius: R.pill, backgroundColor: "#16262A" },
-  wide: { width: "auto", flex: 1 },
+  chip: { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 10, borderRadius: R.pill, backgroundColor: "#16262A" },
+  wide: {},
   on: { backgroundColor: C.teal },
   done: { backgroundColor: C.deep },
   chipText: { fontFamily: F.bold, fontSize: 15, color: C.ink },

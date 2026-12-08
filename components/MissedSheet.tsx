@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePrefs } from "../data/prefs";
 import { markAnnouncementsSeen, useMissed } from "../data/seen";
 import { useStore } from "../data/store";
+import { useWelcomed } from "../data/welcome";
 import { C, F, R } from "../theme";
 
 const AWAY = 20 * 60 * 1000; // coming back after 20 minutes counts as opening the app again
@@ -23,6 +24,7 @@ export function MissedSheet() {
   const { ready } = useStore();
   const missed = useMissed();
   const prefs = usePrefs();
+  const welcomed = useWelcomed();
   const path = usePathname();
   const insets = useSafeAreaInsets();
   const [show, setShow] = useState(false);
@@ -38,13 +40,13 @@ export function MissedSheet() {
   }, []);
 
   useEffect(() => {
-    if (!checkTick || !ready || !prefs.missedBanner) return;
+    if (!checkTick || !ready || !prefs.missedBanner || !welcomed) return;
     const t = setTimeout(() => {
       setCheckTick(0);
       if (missed.length && path !== "/news") setShow(true);
     }, 1400);
     return () => clearTimeout(t);
-  }, [checkTick, ready, prefs.missedBanner, missed.length, path]);
+  }, [checkTick, ready, prefs.missedBanner, welcomed, missed.length, path]);
 
   const newest = missed.map((p) => p.createdAt).sort().pop();
   const close = () => {

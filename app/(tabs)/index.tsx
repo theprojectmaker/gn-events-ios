@@ -3,6 +3,7 @@ import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInp
 import { router } from "expo-router";
 import { useState } from "react";
 import { Board } from "../../components/Board";
+import { ComingUp } from "../../components/ComingUp";
 import { Masthead } from "../../components/Masthead";
 import { TodayCard } from "../../components/TodayCard";
 import { useAccount } from "../../data/account";
@@ -105,6 +106,7 @@ export default function Home() {
             ))}
           </View>
         ) : null}
+        {show === "all" && !searching ? <ComingUp posts={posts} /> : null}
         {newest.length ? (
           <Board posts={newest} />
         ) : (
@@ -113,6 +115,18 @@ export default function Home() {
           </Text>
         )}
         {ready && !online && newest.length ? <Text style={s.empty}>Offline: showing the flyers saved on your phone.</Text> : null}
+        {ready && !searching ? (
+          <Pressable style={s.postCard} onPress={() => router.push(admin || account?.role === "poster" ? "/add" : "/apply")} accessibilityRole="button">
+            <View style={s.postIcon}>
+              <Ionicons name="add" size={26} color="#000" />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.postTitle}>{admin || account?.role === "poster" ? "Post an event or announcement" : "Have something to share?"}</Text>
+              <Text style={s.postSub}>{admin || account?.role === "poster" ? "An admin checks it before it goes up." : account?.app?.status === "pending" ? "Your request to post is waiting for an admin." : "Shuls and groups can sign up to post here."}</Text>
+            </View>
+            <Text style={s.postChev}>›</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -129,6 +143,11 @@ const s = StyleSheet.create({
   chip: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999, backgroundColor: C.card },
   chipOn: { backgroundColor: C.teal },
   chipText: { fontFamily: F.semi, fontSize: 14, color: C.ink },
+  postCard: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 30, padding: 16, borderRadius: 24, borderWidth: 1.5, borderStyle: "dashed", borderColor: C.deep },
+  postIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.teal, alignItems: "center", justifyContent: "center" },
+  postTitle: { fontFamily: F.bold, fontSize: 16, color: C.ink },
+  postSub: { fontFamily: F.reg, fontSize: 13, color: C.sub, marginTop: 2 },
+  postChev: { fontFamily: F.bold, fontSize: 22, color: C.sub },
   empty: { fontFamily: F.reg, color: C.sub, textAlign: "center", marginTop: 40, fontSize: 15 },
   pending: { backgroundColor: C.card, borderRadius: 22, padding: 14, marginBottom: 18, borderWidth: 1, borderColor: C.deep, gap: 10 },
   pendingTitle: { fontFamily: F.bold, fontSize: 15, color: C.teal },
