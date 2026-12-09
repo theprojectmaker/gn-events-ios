@@ -16,7 +16,7 @@ export default function Home() {
   const { posts, ready, online, refresh, admin, approve, remove } = useStore();
   const { account } = useAccount();
   const hour = new Date().getHours();
-  const hello = account ? `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, ${account.name.split(" ")[0]}` : "New in the group";
+  const hello = account ? `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, ${account.name.split(" ")[0]}` : undefined;
   const [pulling, setPulling] = useState(false);
   const [show, setShow] = useState<"all" | "event" | "announcement" | "saved">("all");
   const [q, setQ] = useState("");
@@ -41,6 +41,7 @@ export default function Home() {
   return (
     <View style={s.screen}>
       <Masthead
+        logo
         title="GN Events"
         sub={hello}
       />

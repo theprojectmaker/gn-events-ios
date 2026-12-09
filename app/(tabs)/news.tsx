@@ -61,7 +61,7 @@ export default function News() {
 
   return (
     <View style={s.screen}>
-      <Masthead title="Announcements" sub="Newest first" />
+      <Masthead title="Announcements" />
       <SectionList
         sections={sections}
         keyExtractor={(p) => p.id}

@@ -2,9 +2,11 @@ import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Segments } from "../components/Segments";
 import { Button, Group, Pill, Row, SwitchRow, tell, ui } from "../components/SettingsUI";
 import { Account, useAccount } from "../data/account";
 import { setPrefs, usePrefs } from "../data/prefs";
+import { useCandleReminders } from "../data/reminders";
 import { NUSACHOT, setSiddur, useSiddur } from "../data/siddur";
 import { useStore } from "../data/store";
 import { C, F, R } from "../theme";
@@ -15,6 +17,7 @@ export default function Settings() {
   const { account } = useAccount();
   const { admin, signIn, signOut, api, posts } = useStore();
   const prefs = usePrefs();
+  const [candles, setCandles] = useCandleReminders();
   const { nusach } = useSiddur();
   const [codeOpen, setCodeOpen] = useState(false);
   const [code, setCode] = useState("");
@@ -78,13 +81,7 @@ export default function Settings() {
       <Group title="Siddur">
         <View style={s.block}>
           <Text style={s.blockLabel}>Nusach</Text>
-          <View style={s.segs}>
-            {NUSACHOT.map((n) => (
-              <Pressable key={n.id} onPress={() => setSiddur({ nusach: n.id })} style={[s.seg, n.id === nusach && s.segOn]}>
-                <Text style={[s.segText, n.id === nusach && { color: "#000" }]}>{n.en}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <Segments dark options={NUSACHOT.map((n) => n.en)} value={NUSACHOT.find((n) => n.id === nusach)?.en ?? ""} onChange={(en) => setSiddur({ nusach: NUSACHOT.find((n) => n.en === en)!.id })} />
         </View>
         <View style={[s.block, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line }]}>
           <Text style={s.blockLabel}>Text size</Text>
@@ -106,6 +103,7 @@ export default function Settings() {
 
       {Platform.OS !== "web" ? (
         <Group title="Notifications" foot="Minyan and event reminders are set from the bell on each one.">
+          <SwitchRow icon="flame-outline" label="Candle lighting" sub="Before Shabbat and each Chanukah night" value={candles} onChange={setCandles} />
           <Row icon="notifications-outline" label="Notification settings" sub="Allow or stop reminders in iPhone Settings" onPress={() => Linking.openSettings()} last />
         </Group>
       ) : null}

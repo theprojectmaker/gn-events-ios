@@ -61,7 +61,7 @@ export default function CalendarTab() {
 
   return (
     <View style={s.screen}>
-      <Masthead title="Calendar" sub="Holidays, Shabbat and posters" />
+      <Masthead title="Calendar" />
       <ScrollView contentContainerStyle={s.content}>
         <View style={s.monthBar}>
           <Pressable onPress={() => shift(-1)} style={s.arrow} accessibilityLabel="Previous month">

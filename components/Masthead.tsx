@@ -21,11 +21,11 @@ export function SettingsButton() {
   );
 }
 
-export function Masthead({ title, sub, right, hebrew }: { title: string; sub?: string; right?: React.ReactNode; hebrew?: boolean }) {
+export function Masthead({ title, sub, right, hebrew, logo }: { title: string; sub?: string; right?: React.ReactNode; hebrew?: boolean; logo?: boolean }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[s.wrap, { paddingTop: insets.top + 10 }]}>
-      <Image source={icon} style={s.icon} />
+      {logo ? <Image source={icon} style={s.icon} /> : null}
       <View style={{ flex: 1 }}>
         <Text style={[s.title, hebrew && s.heTitle]} numberOfLines={1}>{title}</Text>
         {sub ? <Text style={[s.sub, hebrew && s.heSub]} numberOfLines={1}>{sub}</Text> : null}
@@ -42,6 +42,6 @@ const s = StyleSheet.create({
   icon: { width: 44, height: 44, borderRadius: 14 },
   title: { fontFamily: F.black, fontSize: 28, letterSpacing: -0.6, color: C.ink },
   sub: { fontFamily: F.reg, fontSize: 13, color: C.sub, marginTop: -2 },
-  gear: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
+  gear: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.card, alignItems: "center", justifyContent: "center" },
   dot: { position: "absolute", top: 1, right: 1, width: 11, height: 11, borderRadius: 6, backgroundColor: C.coral, borderWidth: 2, borderColor: C.bg },
 });

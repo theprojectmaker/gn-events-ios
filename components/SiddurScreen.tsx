@@ -206,8 +206,8 @@ function SiddurBody() {
 
         <View style={s.nusach}>
           {NUSACHOT.map((n) => (
-            <Pressable key={n.id} style={[s.nTab, n.id === nusach && s.nTabOn]} onPress={() => setSiddur({ nusach: n.id })}>
-              <Text style={[s.nText, n.id === nusach && { color: "#000" }]}>{n.label}</Text>
+            <Pressable key={n.id} style={[s.nTab, n.label.length > 6 && { flex: 1.6 }, n.id === nusach && s.nTabOn]} onPress={() => setSiddur({ nusach: n.id })}>
+              <Text style={[s.nText, n.id === nusach && { color: "#000" }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{n.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -276,10 +276,10 @@ const s = StyleSheet.create({
   tocLabelMinor: { fontSize: 16, color: C.sub },
   tocTag: { fontFamily: F.he, fontSize: 12, color: "#000", backgroundColor: C.teal, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, overflow: "hidden" },
   title: { fontFamily: F.heBold, fontSize: 42, color: C.ink, textAlign: "right", marginBottom: 18 },
-  nusach: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8, marginBottom: 6 },
-  nTab: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: R.pill, backgroundColor: "#182123" },
+  nusach: { flexDirection: "row-reverse", gap: 2, padding: 4, borderRadius: R.pill, backgroundColor: "#141C1E", marginBottom: 6 },
+  nTab: { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 8, borderRadius: R.pill },
   nTabOn: { backgroundColor: C.teal },
-  nText: { fontFamily: F.he, fontSize: 18, color: C.sub },
+  nText: { fontFamily: F.he, fontSize: 16, color: C.sub },
   section: { fontFamily: F.he, fontSize: 15, color: C.sub, textAlign: "right", marginTop: 24, marginBottom: 8, paddingHorizontal: 6 },
   card: { backgroundColor: "#141C1E", borderRadius: 22, borderWidth: 1, borderColor: C.line, overflow: "hidden" },
   row: { minHeight: 64, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 22 },

@@ -1,8 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useMyShuls } from "../data/favorites";
-import { canRemind, useCandleReminders } from "../data/reminders";
 import { clock, isoDay, zmanimFor } from "../data/schedule";
 import { Day, loadDay, prayerName } from "../data/zmanim";
 import { C, F, R } from "../theme";
@@ -20,7 +19,6 @@ function until(at: number, now: number) {
 export function TodayCard() {
   const [now, setNow] = useState(Date.now());
   const [day, setDay] = useState<Day | null>(null);
-  const [candles, setCandles] = useCandleReminders();
   const my = useMyShuls();
   useEffect(() => {
     loadDay().then(setDay).catch(() => {});
@@ -44,7 +42,7 @@ export function TodayCard() {
 
   const times: [string, number | undefined][] = [
     ["Sunrise", t("Sunrise")],
-    ["Latest Shema", t("Latest Shema (Gra)")],
+    ["Shema", t("Latest Shema (Gra)")],
     ["Sunset", sunset],
     ["Nightfall", t("Tzet Hakokhavim")],
   ];
@@ -89,8 +87,8 @@ export function TodayCard() {
           {times.map(([label, min]) =>
             min ? (
               <View key={label} style={[s.time, min < nowMin && { opacity: 0.45 }]}>
-                <Text style={s.timeLabel}>{label}</Text>
-                <Text style={s.timeVal}>{clock(min)}</Text>
+                <Text style={s.timeLabel} numberOfLines={1}>{label}</Text>
+                <Text style={s.timeVal} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{clock(min).replace(/ ?[AP]M$/i, "")}</Text>
               </View>
             ) : null,
           )}
@@ -102,12 +100,6 @@ export function TodayCard() {
         </Pressable>
       ) : null}
 
-      {canRemind ? (
-        <View style={s.remind}>
-          <Text style={s.remindText}>Remind me before Shabbat and Chanukah candles</Text>
-          <Switch value={candles} onValueChange={setCandles} trackColor={{ true: C.teal, false: "#26353A" }} thumbColor="#fff" />
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -129,10 +121,10 @@ const s = StyleSheet.create({
   nextShul: { fontFamily: F.semi, fontSize: 15, color: C.ink, marginTop: 2 },
   pill: { backgroundColor: "#000", borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 6 },
   pillText: { fontFamily: F.bold, fontSize: 13, color: C.teal },
-  times: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
-  time: { flexGrow: 1, flexBasis: "45%", backgroundColor: "#000", borderRadius: 14, paddingHorizontal: 12, paddingVertical: 9 },
-  timeLabel: { fontFamily: F.semi, fontSize: 12, color: C.sub },
-  timeVal: { fontFamily: F.bold, fontSize: 16, color: C.ink, marginTop: 1 },
+  times: { flexDirection: "row", marginTop: 14, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  time: { flex: 1, minWidth: 0 },
+  timeLabel: { fontFamily: F.semi, fontSize: 11.5, color: C.sub },
+  timeVal: { fontFamily: F.bold, fontSize: 17, color: C.ink, marginTop: 2 },
   remind: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14 },
   remindText: { fontFamily: F.reg, fontSize: 13, color: C.sub, flex: 1 },
 });

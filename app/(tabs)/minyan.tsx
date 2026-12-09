@@ -103,7 +103,7 @@ export default function MinyanTab() {
 
   return (
     <View style={s.screen}>
-      <Masthead title="Minyan" sub="Every shul and zman in Great Neck" />
+      <Masthead title="Minyan" />
       <ScrollView
         contentContainerStyle={s.content}
         refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={C.teal} />}
@@ -144,7 +144,7 @@ export default function MinyanTab() {
               </Pressable>
             </View>
           ) : (
-            <Text style={s.tip}>Tip: star your shul on its page to see only its times.</Text>
+            null
           )
         ) : null}
         {seg === "zmanim" ? (
