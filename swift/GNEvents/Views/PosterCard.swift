@@ -5,9 +5,31 @@ struct PosterCard: View {
     let post: Post
     /// A picture picked on this phone that is not uploaded yet (the preview before posting).
     var picture: UIImage? = nil
+    /// Home's list: announcements as one short row with a small picture; tapping opens the whole flyer.
+    var compact = false
 
     var body: some View {
-        if post.isEvent { event } else { notice }
+        if post.isEvent { event } else if compact && picture == nil { row } else { notice }
+    }
+
+    private var row: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text("Announcement\(post.host.map { " · \($0)" } ?? "")")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Color.teal).lineLimit(1)
+                    if post.isNew { Text("New").font(.caption.weight(.bold)).foregroundStyle(Color.coral) }
+                }
+                Text(post.title).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
+                if !post.text.isEmpty { Text(post.text).font(.subheadline).foregroundStyle(Color.sub).lineLimit(2) }
+            }
+            Spacer(minLength: 0)
+            if let url = post.imageURL { Thumb(url: url, tint: post.tint, size: 76) }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+        .contentShape(.rect)
     }
 
     private var event: some View {

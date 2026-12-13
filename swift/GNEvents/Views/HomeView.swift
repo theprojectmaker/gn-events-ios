@@ -4,16 +4,8 @@ struct HomeView: View {
     @Environment(Store.self) private var store
     @Environment(Local.self) private var local
     @Environment(Router.self) private var router
-    @State private var show: Show = .all
+    @State private var savedOnly = false
     @State private var query = ""
-
-    enum Show: String, CaseIterable { case all = "All", event = "Events", announcement = "News", saved = "Saved" }
-
-    private var hello: String? {
-        guard let a = store.account else { return nil }
-        let h = Calendar.current.component(.hour, from: Date())
-        return "Good \(h < 12 ? "morning" : h < 17 ? "afternoon" : "evening"), \(a.firstName)"
-    }
 
     private var searching: Bool { !query.trimmed.isEmpty }
 
@@ -22,12 +14,7 @@ struct HomeView: View {
         let q = query.trimmed.lowercased()
         return store.live.filter { p in
             if !q.isEmpty { return [p.title, p.body, p.host, p.location].contains { $0?.lowercased().contains(q) == true } }
-            switch show {
-            case .saved: return local.saved.contains(p.id)
-            case .all: return !p.isPast
-            case .event: return !p.isPast && p.isEvent
-            case .announcement: return !p.isPast && !p.isEvent
-            }
+            return savedOnly ? local.saved.contains(p.id) : !p.isPast
         }.sorted { $0.createdAt > $1.createdAt }
     }
 
@@ -35,17 +22,15 @@ struct HomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if !searching {
-                    TodayCard().padding(.bottom, 18)
-                    Picker("Show", selection: $show) {
-                        ForEach(Show.allCases, id: \.self) { s in
-                            Text(s == .saved && savedCount > 0 ? "Saved \(savedCount)" : s.rawValue).tag(s)
-                        }
+                    TodayCard().padding(.bottom, 30)
+                    if store.admin && !store.pending.isEmpty { PendingBox().padding(.bottom, 30) }
+                    ComingUp(posts: store.live).padding(.bottom, 30)
+                    SectionHeader(title: savedOnly ? "Saved" : "Latest",
+                                  action: savedOnly ? "Show all" : savedCount > 0 ? "Saved \(savedCount)" : nil) {
+                        withAnimation(.snappy) { savedOnly.toggle() }
                     }
-                    .pickerStyle(.segmented)
-                    .padding(.bottom, 18)
+                    .padding(.bottom, 12)
                 }
-                if store.admin && !store.pending.isEmpty && !searching { PendingBox().padding(.bottom, 18) }
-                if show == .all && !searching { ComingUp(posts: store.live).padding(.bottom, 22) }
 
                 if shown.isEmpty {
                     Text(emptyText)
@@ -53,11 +38,12 @@ struct HomeView: View {
                         .foregroundStyle(Color.sub)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
-                        .padding(.top, 40)
+                        .padding(.vertical, 30)
+                        .card()
                 } else {
-                    VStack(spacing: 30) {
+                    VStack(spacing: 26) {
                         ForEach(shown) { p in
-                            NavigationLink(value: Route.post(p.id)) { PosterCard(post: p) }.buttonStyle(.plain)
+                            NavigationLink(value: Route.post(p.id)) { PosterCard(post: p, compact: true) }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -68,20 +54,16 @@ struct HomeView: View {
                 if store.ready && !searching { postCard.padding(.top, 30) }
             }
             .padding(.horizontal, 16)
+            .padding(.top, 4)
             .padding(.bottom, 30)
         }
         .background(Color.bg)
         .refreshable { await store.refresh() }
         .searchable(text: $query, prompt: "Search events and announcements")
         .navigationTitle("GN Events")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             SettingsButton()
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if let hello {
-                Text(hello).font(.subheadline).foregroundStyle(Color.sub).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20).padding(.bottom, 6)
-            }
         }
     }
 
@@ -90,13 +72,9 @@ struct HomeView: View {
     private var emptyText: String {
         if !store.ready { return "Loading…" }
         if searching { return "Nothing matches \"\(query.trimmed)\"." }
-        if show == .saved { return "Nothing saved yet. Tap Save on any post to keep it here." }
+        if savedOnly { return "Nothing saved yet. Tap the bookmark on any post to keep it here." }
         if !store.online { return "Can't reach the flyers right now. Pull down to try again." }
-        switch show {
-        case .event: return "No upcoming events."
-        case .announcement: return "No announcements right now."
-        default: return "Nothing coming up right now."
-        }
+        return "Nothing new right now."
     }
 
     private var postCard: some View {
@@ -105,8 +83,8 @@ struct HomeView: View {
             if can { router.addPost = .init() } else { router.settings = true }
         } label: {
             HStack(spacing: 14) {
-                Image(systemName: "plus").font(.title2.weight(.bold)).foregroundStyle(.black)
-                    .frame(width: 44, height: 44).background(Color.teal, in: .circle)
+                Image(systemName: "plus").font(.title3.weight(.bold)).foregroundStyle(.black)
+                    .frame(width: 40, height: 40).background(Color.teal, in: .circle)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(can ? "Post an event or announcement" : "Have something to share?").font(.headline).foregroundStyle(Color.ink)
                     Text(can ? "An admin checks it before it goes up." : store.account?.app?.status == "pending" ? "Your request to post is waiting for an admin." : "Shuls and groups can sign up to post here.")
@@ -116,7 +94,7 @@ struct HomeView: View {
                 Image(systemName: "chevron.right").foregroundStyle(Color.sub)
             }
             .padding(16)
-            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.deep, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
+            .card()
         }
         .buttonStyle(.plain)
     }
@@ -168,13 +146,9 @@ struct ComingUp: View {
         let list = posts.filter { $0.isEvent && $0.date != nil && !$0.isPast }
             .sorted { a, b in first(a) != first(b) ? first(a) < first(b) : (Post.minutes(a.time) ?? -1) < (Post.minutes(b.time) ?? -1) }
         if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Coming up", action: "Calendar") { router.tab = .calendar }
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Eyebrow(text: "Coming up")
-                    Spacer()
-                    Button("Calendar") { router.tab = .calendar }.font(.footnote.weight(.bold))
-                }
-                .padding(.bottom, 4)
                 ForEach(Array(list.prefix(max).enumerated()), id: \.element.id) { i, p in
                     let d = first(p)
                     let label = d == today ? "Today" : d == tomorrow ? "Tomorrow" : Day.fmt(d, "EEEE")
@@ -185,7 +159,7 @@ struct ComingUp: View {
                                 Text(String(Day.cal.component(.day, from: Day.date(d)))).font(.display(20)).foregroundStyle(d == today ? .black : Color.ink)
                             }
                             .frame(width: 48, height: 52)
-                            .background(d == today ? Color.teal : .black, in: .rect(cornerRadius: 14))
+                            .background(d == today ? Color.teal : Color.bg, in: .rect(cornerRadius: 14, style: .continuous))
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(label).font(.caption.weight(.semibold)).foregroundStyle(Color.teal)
                                 Text(p.title).font(.headline).foregroundStyle(Color.ink).lineLimit(1)
@@ -206,8 +180,9 @@ struct ComingUp: View {
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.vertical, 6)
             .card()
+            }
         }
     }
 }
