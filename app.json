@@ -32,6 +32,7 @@
     "plugins": [
       "expo-router",
       "./plugins/no-push.js",
+      "./plugins/scene-lifecycle.js",
       [
         "expo-image-picker",
         {
