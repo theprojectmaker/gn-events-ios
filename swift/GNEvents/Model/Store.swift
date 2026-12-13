@@ -1,0 +1,229 @@
+import Foundation
+import Observation
+
+enum API {
+    static let origin = "https://gn-events-posts.pages.dev"
+    static let base = origin + "/api"
+}
+
+struct Application: Codable, Hashable {
+    var org: String
+    var role: String?
+    var reason: String
+    var status: String // pending | approved | denied | revoked
+    var note: String?
+    var at: String
+    var decidedAt: String?
+}
+
+/// Your GN Events account: a name and email the admins can see, kept on this phone with a secret key.
+struct Account: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var email: String
+    var phone: String?
+    var org: String?
+    var role: String // member | poster
+    var app: Application?
+    var createdAt: String
+
+    var firstName: String { String(name.split(separator: " ").first ?? "") }
+}
+
+typealias Outcome = Result<Void, AppError>
+struct AppError: Error { let message: String }
+
+/// Posts are shared: everyone sees the same feed from the GN Events server. A post someone sends is
+/// hidden until an admin approves it. The last feed is kept on the phone so the app works offline.
+@Observable @MainActor
+final class Store {
+    static let shared = Store()
+
+    var posts: [Post] = []
+    var ready = false
+    var online = true
+    var account: Account?
+    private(set) var adminCode: String?
+    private var accountKey: String?
+
+    var admin: Bool { adminCode != nil }
+    var canPost: Bool { admin || account?.role == "poster" }
+    var live: [Post] { posts.filter { !$0.isPending } }
+    var pending: [Post] { posts.filter(\.isPending) }
+
+    private static let offline = "No internet connection. Try again when you're online."
+    private var feedFile: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed.json")
+    }
+
+    private init() {
+        _ = Local.shared // runs the one-time move from the old app first
+        adminCode = Keychain.get("admin")
+        accountKey = Keychain.get("accountKey")
+        if let d = UserDefaults.standard.data(forKey: "account") { account = try? JSONDecoder().decode(Account.self, from: d) }
+        if let d = try? Data(contentsOf: feedFile), let l = try? JSONDecoder().decode([Post].self, from: d) { posts = l }
+    }
+
+    // ---- talking to the server ----
+    private func request(_ path: String, method: String = "GET", body: Any? = nil) async throws -> (Int, Data) {
+        var r = URLRequest(url: URL(string: API.base + path)!)
+        r.httpMethod = method
+        r.timeoutInterval = 20
+        r.setValue("application/json", forHTTPHeaderField: "content-type")
+        if let adminCode { r.setValue(adminCode, forHTTPHeaderField: "x-admin") }
+        if let accountKey { r.setValue(accountKey, forHTTPHeaderField: "x-account") }
+        if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
+        let (data, resp) = try await URLSession.shared.data(for: r)
+        return ((resp as? HTTPURLResponse)?.statusCode ?? 0, data)
+    }
+
+    private func errorText(_ data: Data, _ fallback: String) -> String {
+        ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["error"] as? String ?? fallback
+    }
+
+    func refresh() async {
+        defer { ready = true }
+        do {
+            let (status, data) = try await request("/posts")
+            guard status == 200 else { throw AppError(message: "\(status)") }
+            let list = try JSONDecoder().decode([Post].self, from: data)
+            posts = list
+            online = true
+            if let d = try? JSONEncoder().encode(list.filter { !$0.isPending }) { try? d.write(to: feedFile) }
+        } catch {
+            online = false
+        }
+    }
+
+    /// Sends a new post, or saves changes to `editId`. Returns whether it went live at once.
+    func submit(_ fields: [String: Any], editId: String?) async -> Result<Bool, AppError> {
+        do {
+            let (status, data) = try await request("/posts" + (editId.map { "/\($0)" } ?? ""), method: editId == nil ? "POST" : "PUT", body: fields)
+            guard (200..<300).contains(status) else { return .failure(AppError(message: errorText(data, "Could not send the post. Try again."))) }
+            let live = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["status"] as? String == "live"
+            await refresh()
+            return .success(live)
+        } catch {
+            return .failure(AppError(message: Self.offline))
+        }
+    }
+
+    func signIn(_ code: String) async -> Bool {
+        let c = code.trimmed
+        var r = URLRequest(url: URL(string: API.base + "/admin/check")!)
+        r.setValue(c, forHTTPHeaderField: "x-admin")
+        guard let (_, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return false }
+        Keychain.set("admin", c)
+        adminCode = c
+        await refresh()
+        return true
+    }
+
+    func signOut() {
+        Keychain.set("admin", nil)
+        adminCode = nil
+        posts = posts.filter { !$0.isPending }
+    }
+
+    func approve(_ id: String) async {
+        _ = try? await request("/posts/\(id)/approve", method: "POST")
+        await refresh()
+    }
+
+    @discardableResult
+    func remove(_ id: String) async -> Bool {
+        let ok = (try? await request("/posts/\(id)", method: "DELETE"))?.0 == 200
+        await refresh()
+        return ok
+    }
+
+    // ---- your account ----
+    private func keep(_ a: Account?, key: String? = nil) {
+        if let key { accountKey = key; Keychain.set("accountKey", key) }
+        account = a
+        if let a, let d = try? JSONEncoder().encode(a) {
+            UserDefaults.standard.set(d, forKey: "account")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "account")
+            accountKey = nil
+            Keychain.set("accountKey", nil)
+        }
+    }
+
+    private struct AccountReply: Decodable { var account: Account?; var key: String? }
+
+    func refreshAccount() async {
+        guard accountKey != nil, let (status, data) = try? await request("/account") else { return }
+        if status == 401 { keep(nil) } // removed on the server
+        else if let a = try? JSONDecoder().decode(AccountReply.self, from: data).account { keep(a) }
+    }
+
+    func createAccount(name: String, email: String, phone: String?) async -> Outcome {
+        do {
+            var body: [String: Any] = ["name": name, "email": email]
+            if let phone { body["phone"] = phone }
+            let (status, data) = try await request("/account", method: "POST", body: body)
+            guard status == 201, let r = try? JSONDecoder().decode(AccountReply.self, from: data), let a = r.account, let k = r.key else {
+                return .failure(AppError(message: errorText(data, "Could not make the account.")))
+            }
+            keep(a, key: k)
+            return .success(())
+        } catch { return .failure(AppError(message: Self.offline)) }
+    }
+
+    func updateAccount(name: String, email: String, phone: String) async -> Outcome {
+        do {
+            let (status, data) = try await request("/account", method: "PUT", body: ["name": name, "email": email, "phone": phone])
+            guard status == 200, let a = try? JSONDecoder().decode(AccountReply.self, from: data).account else {
+                return .failure(AppError(message: errorText(data, "Could not save.")))
+            }
+            keep(a)
+            return .success(())
+        } catch { return .failure(AppError(message: Self.offline)) }
+    }
+
+    func deleteAccount() async -> Outcome {
+        do {
+            let (status, data) = try await request("/account", method: "DELETE")
+            guard status == 200 || status == 401 else { return .failure(AppError(message: errorText(data, "Could not delete the account."))) }
+            keep(nil)
+            return .success(())
+        } catch { return .failure(AppError(message: Self.offline)) }
+    }
+
+    func apply(org: String, role: String?, reason: String, phone: String?) async -> Outcome {
+        do {
+            var body: [String: Any] = ["org": org, "reason": reason]
+            if let role { body["role"] = role }
+            if let phone { body["phone"] = phone }
+            let (status, data) = try await request("/apply", method: "POST", body: body)
+            guard status == 200, let a = try? JSONDecoder().decode(AccountReply.self, from: data).account else {
+                return .failure(AppError(message: errorText(data, "Could not send the application.")))
+            }
+            keep(a)
+            return .success(())
+        } catch { return .failure(AppError(message: Self.offline)) }
+    }
+
+    /// The posts you sent, live or still waiting. nil = could not load.
+    func myPosts() async -> [Post]? {
+        guard let (status, data) = try? await request("/mine"), status == 200 else { return nil }
+        return try? JSONDecoder().decode([Post].self, from: data)
+    }
+
+    // ---- admin: who may post ----
+    func applications() async -> [Account]? {
+        guard let (status, data) = try? await request("/admin/applications"), status == 200 else { return nil }
+        return try? JSONDecoder().decode([Account].self, from: data)
+    }
+
+    func decide(_ id: String, _ how: String) async {
+        _ = try? await request("/admin/applications/\(id)/\(how)", method: "POST", body: [String: String]())
+    }
+
+    // ---- announcements you haven't seen ----
+    var missed: [Post] {
+        let seen = Local.shared.seenAt
+        return live.filter { !$0.isEvent && $0.createdAt > seen }
+    }
+}

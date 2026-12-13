@@ -1,0 +1,54 @@
+# The Xcode project is made from this file: after changing it, run `xcodegen` in this folder.
+# Source files are picked up automatically (synced folders), so adding a .swift file needs no step.
+name: GNEvents
+options:
+  bundleIdPrefix: com.solyapps
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_PREVIEWS: YES
+targets:
+  GNEvents:
+    type: application
+    platform: iOS
+    sources:
+      - path: GNEvents
+        type: syncedFolder
+      # Minyanim, shuls and a year of zmanim; refreshed by scripts/crawl-gnzmanim.mjs and
+      # scripts/build-zmanim-year.mjs, shared with nothing else now.
+      - path: ../data/gnzmanim
+        type: syncedFolder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.solyapps.gnevents
+        PRODUCT_NAME: GNEvents
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: GN Events
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        UIAppFonts:
+          - NotoSerifHebrew_500Medium.ttf
+          - NotoSerifHebrew_700Bold.ttf
+        UILaunchScreen:
+          UIColorName: ""
+          UIImageRespectsSafeAreaInsets: true
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSPhotoLibraryUsageDescription: GN Events lets you pick a flyer picture from your photos.
+        NSCalendarsWriteOnlyAccessUsageDescription: GN Events adds events you choose to your calendar.

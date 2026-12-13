@@ -1,0 +1,338 @@
+import SwiftUI
+
+/// The Siddur: choose a nusach and a prayer, then read. The prayer that fits the time of day comes first.
+struct SiddurView: View {
+    @Environment(Local.self) private var local
+    @Environment(Router.self) private var router
+    @State private var book: Book?
+    @State private var failed = false
+    @State private var path: [String] = []
+
+    var body: some View {
+        @Bindable var local = local
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(alignment: .trailing, spacing: 14) {
+                    Picker("נוסח", selection: $local.nusach) {
+                        ForEach(Nusach.all, id: \.id) { Text($0.label).tag($0.id) }
+                    }
+                    .pickerStyle(.segmented)
+                    .environment(\.layoutDirection, .rightToLeft)
+
+                    Text("תפילות").font(.he(15, bold: true)).foregroundStyle(Color.sub).padding(.top, 8)
+                    if let book {
+                        VStack(spacing: 0) {
+                            ForEach(Array(menu(book).enumerated()), id: \.element.id) { i, s in
+                                NavigationLink(value: s.id) {
+                                    HStack {
+                                        Image(systemName: "chevron.left").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
+                                        Spacer()
+                                        if i == 0 { Text("עכשיו").font(.he(12, bold: true)).foregroundStyle(.black).padding(.horizontal, 8).padding(.vertical, 2).background(Color.teal, in: .capsule) }
+                                        Text(heService[s.id] ?? s.label).font(.he(21, bold: i == 0)).foregroundStyle(Color.ink)
+                                    }
+                                    .padding(.horizontal, 18).padding(.vertical, 15)
+                                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Color.line).frame(height: 0.5) } }
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .card(radius: 22)
+                    } else if failed {
+                        VStack(spacing: 12) {
+                            Text("צריך חיבור לאינטרנט כדי להוריד את הסידור בפעם הראשונה.").font(.he(17)).foregroundStyle(Color.sub).multilineTextAlignment(.center)
+                            Button("נסו שוב") { Task { await load() } }.buttonStyle(.bordered)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 30)
+                    } else {
+                        ProgressView("מוריד את הסידור…").frame(maxWidth: .infinity).padding(.vertical, 30)
+                    }
+
+                    Text("לימוד").font(.he(15, bold: true)).foregroundStyle(Color.sub).padding(.top, 14)
+                    NavigationLink(value: "mishnah") {
+                        HStack {
+                            Image(systemName: "chevron.left").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
+                            Spacer()
+                            Text("משנה יומית").font(.he(21)).foregroundStyle(Color.ink)
+                        }
+                        .padding(.horizontal, 18).padding(.vertical, 15)
+                        .card(radius: 22)
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("הטקסט מבוסס על ספריא, באמצעות OnlineSiddur.com, בהרשאה").font(.he(12)).foregroundStyle(Color.sub)
+                        .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 20)
+                }
+                .padding(16)
+            }
+            .background(Color.bg)
+            .navigationTitle("סידור")
+            .toolbar { SettingsButton() }
+            .navigationDestination(for: String.self) { id in
+                if id == "mishnah" { MishnahReader() }
+                else if let book, let s = book.services.first(where: { $0.id == id }) { Reader(service: s, nusach: local.nusach) }
+            }
+        }
+        .task(id: local.nusach) { await load() }
+        .onChange(of: router.openMishnah, initial: true) { _, n in if n > 0 { path = ["mishnah"] } }
+    }
+
+    private func load() async {
+        failed = false
+        book = Books.shared.cached(local.nusach)
+        if book == nil { book = await Books.shared.load(local.nusach) }
+        failed = book == nil
+    }
+
+    /// The prayer for now first; Hallel only when it is said, Chanukah candles only in season,
+    /// the bedtime Shema only at night.
+    private func menu(_ b: Book) -> [Service] {
+        let now = Prayer.current()
+        let list = b.services.filter { s in
+            switch s.id {
+            case "hallel": return Prayer.hallelToday()
+            case "chanukah": return Prayer.chanukahCandlesNow()
+            case "bedtime": return now == "arvit"
+            default: return true
+            }
+        }
+        return list.filter { $0.id == now } + list.filter { $0.id != now }
+    }
+}
+
+/// One prayer as a long, smooth, right-to-left scroll. It remembers where you stopped.
+struct Reader: View {
+    let service: Service
+    let nusach: String
+    @Environment(Local.self) private var local
+    @State private var spot: Int?
+    @State private var contents = false
+    @State private var marks: [PartMark]?
+    @State private var items: [Item] = []
+
+    struct Item: Identifiable {
+        enum Kind { case title(big: Bool, minor: Bool, sub: String?), line(note: Bool, english: Bool) }
+        var id: Int
+        var kind: Kind
+        var text: AttributedString
+        var mark: LineMark?
+        var dim: Bool
+        var part: Int
+    }
+
+    private var key: String { "\(nusach).\(service.id).v3" }
+
+    var body: some View {
+        let size = local.readerSize
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(items) { row($0, size).id($0.id) }
+                }
+                .scrollTargetLayout()
+                .padding(.horizontal, 18)
+                .padding(.bottom, 80)
+            }
+            .scrollPosition(id: $spot, anchor: .top)
+            .onChange(of: spot) { _, v in if let v { local.place[key] = v } }
+            .sheet(isPresented: $contents) {
+                NavigationStack {
+                    List(sections) { s in
+                        Button { contents = false; withAnimation { proxy.scrollTo(s.id, anchor: .top) } } label: {
+                            Text(s.label).font(.he(s.minor ? 16 : 19, bold: !s.minor)).foregroundStyle(s.minor ? Color.sub : Color.ink)
+                                .padding(.trailing, s.minor ? 18 : 0).frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                    }
+                    .navigationTitle("תוכן").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("סגור") { contents = false } }
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
+        .background(Color.bg)
+        .environment(\.layoutDirection, .rightToLeft)
+        .navigationTitle(heService[service.id] ?? service.label)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { contents = true } label: { Label("תוכן", systemImage: "list.bullet") } } }
+        .toolbar(.hidden, for: .tabBar)
+        .task {
+            marks = Occasions.mark(service.parts, service: service.id)
+            items = build()
+            if let p = local.place[key], p < items.count { spot = p }
+        }
+    }
+
+    private struct Section_: Identifiable { var id: Int; var label: String; var minor: Bool }
+    private var sections: [Section_] {
+        items.compactMap { i in
+            guard case .title(let big, let minor, _) = i.kind, !big else { return nil }
+            return Section_(id: i.id, label: String(i.text.characters), minor: minor)
+        }
+    }
+
+    private static let head = #"^\s*#{2,}\s*"#
+
+    private func build() -> [Item] {
+        var out: [Item] = []
+        let note = Occasions.note(service.id)
+        out.append(Item(id: 0, kind: .title(big: true, minor: false, sub: note.nilIfEmpty), text: AttributedString(heService[service.id] ?? service.label), dim: false, part: -1))
+        for (pi, p) in service.parts.enumerated() {
+            let pm = marks?[safe: pi]
+            let off = pm?.part == false
+            out.append(Item(id: out.count, kind: .title(big: false, minor: false, sub: nil), text: AttributedString(p.ht.isEmpty ? p.t : p.ht), dim: off, part: pi))
+            for (li, l) in p.lines.enumerated() {
+                if Rx.test(Self.head, l.h) {
+                    out.append(Item(id: out.count, kind: .title(big: false, minor: true, sub: nil), text: AttributedString(Rx.replace(Self.head, in: l.h, with: "")), dim: off, part: pi))
+                } else {
+                    let english = !Rx.test("[\u{0590}-\u{05FF}]", l.h)
+                    out.append(Item(id: out.count, kind: .line(note: l.n != nil, english: english), text: runs(l.h, note: l.n != nil),
+                                    mark: off ? nil : pm?.lines[safe: li] ?? nil, dim: off, part: pi))
+                }
+            }
+        }
+        return out
+    }
+
+    /// <b> is bold, <small> is a smaller instruction.
+    private func runs(_ h: String, note: Bool) -> AttributedString {
+        var out = AttributedString()
+        if note { return AttributedString(Rx.replace("<[^>]+>", in: h, with: "")) }
+        var bold = false, small = false
+        for piece in Rx.split("(</?(?:b|small)>)", h) {
+            switch piece {
+            case "<b>": bold = true
+            case "</b>": bold = false
+            case "<small>": small = true
+            case "</small>": small = false
+            default:
+                var a = AttributedString(Rx.replace("<[^>]+>", in: piece, with: ""))
+                if bold { a.inlinePresentationIntent = .stronglyEmphasized }
+                if small { a.foregroundColor = .sub; a.font = .he(local.readerSize * 0.72) }
+                out += a
+            }
+        }
+        return out
+    }
+
+    @ViewBuilder private func row(_ i: Item, _ size: CGFloat) -> some View {
+        switch i.kind {
+        case .title(let big, let minor, let sub):
+            VStack(spacing: 8) {
+                Text(i.text).font(.he(big ? size * 1.6 : minor ? size * 0.72 : size * 0.95, bold: true)).foregroundStyle(Color.teal).multilineTextAlignment(.center)
+                if !big && !minor { Capsule().fill(Color.teal.opacity(0.4)).frame(width: 36, height: 2) }
+                if let sub { Text(sub).font(.caption.weight(.semibold)).foregroundStyle(Color.teal).multilineTextAlignment(.center).padding(.top, 2) }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, big ? 30 : 22).padding(.bottom, 12)
+            .opacity(i.dim ? 0.35 : 1)
+        case .line(let note, let english):
+            let hot = i.mark?.on == true
+            Text(i.text)
+                .font(note ? .system(size: size * 0.6, weight: hot ? .bold : .regular) : english ? .system(size: size * 0.75) : .he(size))
+                .italic(note && !hot)
+                .foregroundStyle(note ? (hot ? Color.teal : Color.sub) : Color.ink)
+                .lineSpacing(note ? 2 : size * 0.4)
+                .multilineTextAlignment(english ? .leading : .trailing)
+                .environment(\.layoutDirection, english ? .leftToRight : .rightToLeft)
+                .frame(maxWidth: .infinity, alignment: english ? .leading : .trailing)
+                .padding(.bottom, i.mark != nil && i.mark?.last == false ? 0 : 10)
+                .padding(.horizontal, hot ? 12 : 0)
+                .padding(.top, hot && i.mark?.first == true ? 8 : 0)
+                .background { if hot { MarkBox(first: i.mark!.first, last: i.mark!.last) } }
+                .padding(.top, hot && i.mark?.first == true ? 4 : 0)
+                .padding(.bottom, hot && i.mark?.last == true ? 12 : 0)
+                .opacity(i.dim || i.mark?.on == false ? 0.35 : 1)
+        }
+    }
+}
+
+/// The box around words said only today (Al Hanisim, Yaaleh Veyavo…), drawn piece by piece so it can run
+/// over several lines.
+struct MarkBox: View {
+    let first: Bool
+    let last: Bool
+    var body: some View {
+        UnevenRoundedRectangle(topLeadingRadius: first ? 14 : 0, bottomLeadingRadius: last ? 14 : 0, bottomTrailingRadius: last ? 14 : 0, topTrailingRadius: first ? 14 : 0)
+            .fill(Color.teal.opacity(0.08))
+            .overlay {
+                UnevenRoundedRectangle(topLeadingRadius: first ? 14 : 0, bottomLeadingRadius: last ? 14 : 0, bottomTrailingRadius: last ? 14 : 0, topTrailingRadius: first ? 14 : 0)
+                    .stroke(Color.teal, lineWidth: 1.5)
+                    .padding(.top, first ? 0 : -2).padding(.bottom, last ? 0 : -2)
+                    .clipped()
+            }
+    }
+}
+
+/// Today's two mishnayot, Hebrew with the English beneath each.
+struct MishnahReader: View {
+    @Environment(Local.self) private var local
+    @State private var m: DailyMishnah?
+    @State private var failed = false
+
+    var body: some View {
+        let size = local.readerSize
+        ScrollView {
+            if let m {
+                VStack(alignment: .trailing, spacing: 18) {
+                    VStack(spacing: 4) {
+                        Text("משנה יומית").font(.he(size * 0.8, bold: true)).foregroundStyle(Color.teal)
+                        Text(m.heRef).font(.he(size * 1.3, bold: true)).foregroundStyle(Color.ink)
+                        Text(m.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.sub)
+                    }
+                    .frame(maxWidth: .infinity).padding(.top, 20)
+                    ForEach(Array(m.he.enumerated()), id: \.offset) { i, he in
+                        Text(he).font(.he(size)).foregroundStyle(Color.ink).lineSpacing(size * 0.4)
+                            .multilineTextAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing)
+                            .environment(\.layoutDirection, .rightToLeft)
+                        if i < m.en.count {
+                            Text(m.en[i]).font(.system(size: size * 0.62)).foregroundStyle(Color.sub).lineSpacing(3)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    Text("הטקסט: משנה תורת אמת (CC BY-NC), דרך ספריא. התרגום לתצוגה המקדימה: Dr. Joshua Kulp (CC BY)")
+                        .font(.he(12)).foregroundStyle(Color.sub).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 20)
+                }
+                .padding(18)
+            } else if failed {
+                VStack(spacing: 12) {
+                    Text("לא ניתן לטעון את המשנה. בדקו חיבור לאינטרנט.").font(.he(17)).foregroundStyle(Color.sub).multilineTextAlignment(.center)
+                    Button("נסו שוב") { Task { await load() } }.buttonStyle(.bordered)
+                }
+                .padding(.top, 80).frame(maxWidth: .infinity)
+            } else {
+                ProgressView("טוען…").padding(.top, 80).frame(maxWidth: .infinity)
+            }
+        }
+        .background(Color.bg)
+        .navigationTitle("משנה יומית")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
+        .task { await load() }
+    }
+
+    private func load() async {
+        failed = false
+        m = await DailyMishnah.load()
+        failed = m == nil
+    }
+}
+
+extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+
+extension Rx {
+    /// Splits text around a pattern, keeping the matches as their own pieces.
+    static func split(_ pattern: String, _ s: String) -> [String] {
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return [s] }
+        let ns = s as NSString
+        var out: [String] = [], last = 0
+        for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+            if m.range.location > last { out.append(ns.substring(with: NSRange(location: last, length: m.range.location - last))) }
+            out.append(ns.substring(with: m.range))
+            last = m.range.location + m.range.length
+        }
+        if last < ns.length { out.append(ns.substring(from: last)) }
+        return out
+    }
+}
