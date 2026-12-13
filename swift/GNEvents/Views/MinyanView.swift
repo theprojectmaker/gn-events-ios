@@ -12,6 +12,7 @@ struct MinyanView: View {
     @State private var zLive = true
     @State private var next: (list: [Minyan], tomorrow: Bool) = ([], false)
     @State private var onlyMine = false
+    @State private var showPast = false
     @State private var tick = 0
     @State private var acting: Minyan?
 
@@ -34,7 +35,9 @@ struct MinyanView: View {
             zmanim = zz.list; zLive = zz.live
         }
         .task(id: tick) { next = await Site.upcoming() }
-        .onChange(of: router.showZmanim, initial: true) { _, n in if n > 0 { view = .zmanim; picked = Day.iso() } }
+        .onChange(of: router.zmanimRequested, initial: true) { _, on in
+            if on { view = .zmanim; picked = Day.iso(); router.zmanimRequested = false }
+        }
         .confirmationDialog(acting?.shul ?? "", isPresented: Binding(get: { acting != nil }, set: { if !$0 { acting = nil } }), titleVisibility: .visible, presenting: acting) { m in
             MinyanActions(m: m)
         } message: { m in
@@ -61,12 +64,12 @@ struct MinyanView: View {
                                 Text("NEXT MINYAN\(mineOn ? " AT YOUR SHULS" : "")\(next.tomorrow ? " · TOMORROW" : "")")
                                     .font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(Color(hex: 0x2A6670))
                                 let (t, ap) = hero.timeParts
-                                (Text(t).font(.system(size: 60, weight: .black, design: .rounded)) + Text(" \(ap)").font(.system(size: 22, weight: .heavy, design: .rounded)).foregroundColor(Color(hex: 0x2A6670)))
+                                (Text(t).font(.system(size: 46, weight: .bold)) + Text(" \(ap)").font(.system(size: 18, weight: .semibold)).foregroundColor(Color(hex: 0x2A6670)))
                                     .foregroundStyle(.black)
-                                Text(hero.shul).font(.display(24)).foregroundStyle(.black).multilineTextAlignment(.center)
+                                Text(hero.shul).font(.headline).foregroundStyle(.black).multilineTextAlignment(.center)
                                 Text(hero.prayer + (hero.detail.isEmpty ? "" : " · \(hero.detail)")).font(.subheadline.weight(.semibold)).foregroundStyle(Color(hex: 0x2A6670))
                                 Text(until(hero.at, from: now)).font(.subheadline.weight(.bold)).foregroundStyle(Color.teal)
-                                    .padding(.horizontal, 16).padding(.vertical, 7).background(.black, in: .capsule).padding(.top, 12)
+                                    .padding(.horizontal, 14).padding(.vertical, 6).background(.black, in: .capsule).padding(.top, 8)
                             }
                         }
                     } else {
@@ -98,9 +101,24 @@ struct MinyanView: View {
                     Text((day ?? []).isEmpty ? "Can't load this day's minyanim. Pull down to try again." : "No \(view.label) listed\(mineOn ? " at your shuls" : "") for this day.")
                         .font(.subheadline).foregroundStyle(Color.sub).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 40)
                 } else {
+                    // On today, minyanim that already happened fold away behind one button.
+                    let earlier = isToday ? rows.filter { $0.at <= now }.count : 0
                     VStack(spacing: 8) {
+                        if earlier > 0 {
+                            Button { withAnimation(.snappy) { showPast.toggle() } } label: {
+                                Label(showPast ? "Hide earlier" : "Show \(earlier) earlier", systemImage: showPast ? "chevron.up" : "chevron.down")
+                                    .font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                            }
+                            .buttonStyle(.plain)
+                        }
                         ForEach(Array(rows.enumerated()), id: \.offset) { _, m in
-                            MinyanRow(m: m, hot: m == hot, past: m.at <= now, showUntil: isToday, now: now) { acting = m }
+                            if showPast || !isToday || m.at > now {
+                                MinyanRow(m: m, hot: m == hot, past: m.at <= now, showUntil: isToday, now: now) { acting = m }
+                            }
+                        }
+                        if earlier == rows.count && !showPast {
+                            Text("No more \(view.label) today.").font(.subheadline).foregroundStyle(Color.sub).padding(.top, 10)
                         }
                     }
                     .padding(.top, 14)
@@ -156,7 +174,7 @@ struct MinyanRow: View {
         Button(action: tap) {
             HStack(spacing: 14) {
                 let (t, ap) = m.timeParts
-                (Text(t).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundColor(hot ? .black : .teal)
+                (Text(t).font(.system(size: 16, weight: .bold)).foregroundColor(hot ? .black : .teal)
                     + Text(" \(ap)").font(.caption2.weight(.bold)).foregroundColor(hot ? Color(hex: 0x2A6670) : .sub))
                     .frame(width: 92, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
@@ -235,7 +253,7 @@ struct DayStrip: View {
                         VStack(spacing: 1) {
                             Text(i == 0 ? "Today" : sat ? "Shabbat" : Day.fmt(iso, "EEE")).font(.caption2.weight(.semibold)).foregroundStyle(on ? Color.onTeal : Color.sub)
                             Text(iso.suffix(2).hasPrefix("0") ? String(iso.suffix(1)) : String(iso.suffix(2)))
-                                .font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(on ? .black : Color.ink)
+                                .font(.system(size: 20, weight: .bold)).foregroundStyle(on ? .black : Color.ink)
                             Text(tag).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(on ? Color.onTeal : Color.coral).lineLimit(1).frame(height: 14).padding(.horizontal, 4)
                         }
                         .frame(width: 70).padding(.vertical, 9)
@@ -256,13 +274,13 @@ struct RoofCard<Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity)
-            .padding(.top, 54 + 22).padding(.bottom, 26).padding(.horizontal, 22)
+            .padding(.top, 34 + 14).padding(.bottom, 18).padding(.horizontal, 20)
             .background(Roof().fill(Color.teal))
     }
 
     struct Roof: Shape {
         func path(in r: CGRect) -> Path {
-            let roof: CGFloat = 54, rad: CGFloat = 28
+            let roof: CGFloat = 34, rad: CGFloat = 22
             var p = Path()
             p.move(to: CGPoint(x: 0, y: roof))
             p.addLine(to: CGPoint(x: r.width / 2, y: 0))
@@ -305,7 +323,7 @@ struct ZmanimList: View {
                         HStack {
                             Text("Shabbat candle lighting").font(.subheadline.weight(.bold))
                             Spacer()
-                            Text(clock(sunset - 18)).font(.system(size: 20, weight: .heavy, design: .rounded))
+                            Text(clock(sunset - 18)).font(.system(size: 20, weight: .bold))
                         }
                         .foregroundStyle(Color.coral)
                         .padding(.horizontal, 18).padding(.vertical, 14)
@@ -338,7 +356,7 @@ struct ZmanimList: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(x.time).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(hot ? .black : Color.teal).monospacedDigit()
+                        Text(x.time).font(.system(size: 16, weight: .bold)).foregroundStyle(hot ? .black : Color.teal).monospacedDigit()
                         if hot { Text(until(x.at, from: now)).font(.caption2.weight(.bold)).foregroundStyle(Color.onTeal) }
                     }
                 }

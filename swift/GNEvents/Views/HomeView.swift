@@ -75,9 +75,6 @@ struct HomeView: View {
         .searchable(text: $query, prompt: "Search events and announcements")
         .navigationTitle("GN Events")
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Image("Logo").resizable().frame(width: 32, height: 32).clipShape(.rect(cornerRadius: 9))
-            }
             SettingsButton()
         }
         .safeAreaInset(edge: .top, spacing: 0) {

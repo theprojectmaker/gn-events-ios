@@ -43,8 +43,9 @@ final class Router {
     var minyan = NavigationPath()
     var settings = false
     var addPost: AddRequest?
-    var showZmanim = 0         // goes up when Home's "All zmanim" is tapped
-    var openMishnah = 0        // goes up when the Mishnah banner is tapped
+    /// One-time requests from elsewhere in the app; the tab that handles one clears it.
+    var zmanimRequested = false   // Home's "All zmanim" was tapped
+    var mishnahRequested = false  // the Mishnah banner was tapped
 
     struct AddRequest: Identifiable { let id = UUID(); var editId: String? }
 

@@ -3,7 +3,7 @@ import SwiftUI
 // Black like the icon, light teal from the logo. Posters supply the other colors.
 extension Color {
     static let bg = Color.black
-    static let card = Color(hex: 0x0F1517)
+    static let card = Color(hex: 0x131B1D)
     static let line = Color(hex: 0x1C2729)
     static let ink = Color(hex: 0xF2F8F9)
     static let sub = Color(hex: 0x8FA9AE)
@@ -35,7 +35,7 @@ extension Font {
     static func he(_ size: CGFloat, bold: Bool = false) -> Font {
         .custom(bold ? "NotoSerifHebrew-Bold" : "NotoSerifHebrew-Medium", size: size)
     }
-    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .rounded) }
+    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
 }
 
 /// Small uppercase heading above a group, like iOS Settings.
@@ -50,19 +50,19 @@ struct Eyebrow: View {
     }
 }
 
-/// A dark rounded card.
+/// A dark rounded card. No outline unless asked for one: the lighter fill is enough.
 struct CardBackground: ViewModifier {
-    var radius: CGFloat = 24
-    var stroke: Color = .line
+    var radius: CGFloat = 22
+    var stroke: Color = .clear
     func body(content: Content) -> some View {
         content
-            .background(Color.card, in: .rect(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(stroke, lineWidth: 1))
+            .background(Color.card, in: .rect(cornerRadius: radius, style: .continuous))
+            .overlay { if stroke != .clear { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(stroke, lineWidth: 1) } }
     }
 }
 
 extension View {
-    func card(radius: CGFloat = 24, stroke: Color = .line) -> some View { modifier(CardBackground(radius: radius, stroke: stroke)) }
+    func card(radius: CGFloat = 22, stroke: Color = .clear) -> some View { modifier(CardBackground(radius: radius, stroke: stroke)) }
 
     /// Real Liquid Glass on iOS 26 and later; a frosted material before that.
     @ViewBuilder func glass(radius: CGFloat) -> some View {

@@ -42,8 +42,8 @@ struct TodayCard: View {
                 Button { router.tab = .minyan } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Eyebrow(text: mine != nil ? "Next at your shul" : "Next minyan")
-                            Text("\(next.prayer) · \(next.time)").font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(Color.teal).lineLimit(1)
+                            Eyebrow(text: (mine != nil ? "Next at your shul" : "Next minyan") + (Day.iso(next.at) != iso ? " · tomorrow" : ""))
+                            Text("\(next.prayer) · \(next.time)").font(.system(size: 17, weight: .bold)).foregroundStyle(Color.teal).lineLimit(1)
                             Text(next.shul).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
                         }
                         Spacer(minLength: 0)
@@ -58,26 +58,34 @@ struct TodayCard: View {
                 .padding(.top, 14)
             }
 
-            if let z {
+            // After nightfall today's times are all over, so show tomorrow's.
+            let late = z?.min("Tzet Hakokhavim").map { nowMin >= $0 } ?? false
+            if let tz = late ? Schedule.zmanim(Day.add(iso, 1)) : z, let z {
+                if late {
+                    Eyebrow(text: "Tomorrow").frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 14)
+                        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 0.5) }
+                        .padding(.top, 14)
+                }
                 HStack(spacing: 0) {
                     ForEach([("Sunrise", "Sunrise"), ("Shema", "Latest Shema (Gra)"), ("Sunset", "Shekiah"), ("Nightfall", "Tzet Hakokhavim")], id: \.0) { label, key in
-                        if let m = z.min(key) {
+                        if let m = tz.min(key) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(label).font(.caption.weight(.semibold)).foregroundStyle(Color.sub)
                                 Text(clock(m).replacingOccurrences(of: " AM", with: "").replacingOccurrences(of: " PM", with: ""))
                                     .font(.system(size: 17, weight: .bold)).foregroundStyle(Color.ink).monospacedDigit()
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .opacity(m < nowMin ? 0.45 : 1)
+                            .opacity(!late && m < nowMin ? 0.45 : 1)
                         }
                     }
                 }
-                .padding(.top, 14)
-                .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 0.5) }
-                .padding(.top, 14)
+                .padding(.top, late ? 8 : 14)
+                .overlay(alignment: .top) { if !late { Rectangle().fill(Color.line).frame(height: 0.5) } }
+                .padding(.top, late ? 0 : 14)
 
                 Button("All \(z.times.count) zmanim for today") {
-                    router.showZmanim += 1
+                    router.zmanimRequested = true
                     router.tab = .minyan
                 }
                 .font(.subheadline.weight(.bold))
@@ -93,7 +101,7 @@ struct TodayCard: View {
         HStack {
             Text(label).font(.subheadline.weight(.bold)).foregroundStyle(.black)
             Spacer()
-            Text(time).font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(.black)
+            Text(time).font(.system(size: 20, weight: .bold)).foregroundStyle(.black)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .background(Color.teal, in: .rect(cornerRadius: 18))

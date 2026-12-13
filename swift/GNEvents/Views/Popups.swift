@@ -113,7 +113,7 @@ struct MishnahBanner: View {
                 Button {
                     close()
                     router.tab = .siddur
-                    router.openMishnah += 1
+                    router.mishnahRequested = true
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "book.pages").font(.title3).foregroundStyle(Color.teal)

@@ -18,7 +18,7 @@ struct PosterCard: View {
                 Flyer(url: url, ratio: post.ratio ?? 0.82).clipShape(.rect(cornerRadius: 24))
             } else {
                 Text(post.title)
-                    .font(.system(size: 34, weight: .heavy, design: .rounded))
+                    .font(.system(size: 34, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, alignment: .bottomLeading)
                     .padding(22)
@@ -50,13 +50,12 @@ struct PosterCard: View {
             }
             if let picture { Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: 16)).padding(.top, 12) }
             else if let url = post.imageURL { Flyer(url: url, ratio: post.ratio ?? 1.5).clipShape(.rect(cornerRadius: 16)).padding(.top, 12) }
-            Text(post.title).font(.system(size: 22, weight: .heavy, design: .rounded)).foregroundStyle(Color.ink).padding(.top, 8)
+            Text(post.title).font(.system(size: 22, weight: .bold)).foregroundStyle(Color.ink).padding(.top, 8)
             if !post.text.isEmpty { Text(post.text).font(.subheadline).foregroundStyle(Color.sub).lineLimit(3).padding(.top, 6) }
-            Text("Read more").font(.subheadline.weight(.semibold)).foregroundStyle(Color.teal).padding(.top, 10)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .card(radius: 24)
         .contentShape(.rect)
     }
 }

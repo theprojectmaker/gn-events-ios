@@ -28,9 +28,12 @@ struct SiddurView: View {
                                         Image(systemName: "chevron.left").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
                                         Spacer()
                                         if i == 0 { Text("עכשיו").font(.he(12, bold: true)).foregroundStyle(.black).padding(.horizontal, 8).padding(.vertical, 2).background(Color.teal, in: .capsule) }
-                                        Text(heService[s.id] ?? s.label).font(.he(21, bold: i == 0)).foregroundStyle(Color.ink)
+                                        VStack(alignment: .trailing, spacing: 0) {
+                                            Text(heService[s.id] ?? s.label).font(.he(20, bold: i == 0)).foregroundStyle(Color.ink)
+                                            Text(s.label).font(.caption).foregroundStyle(Color.sub)
+                                        }
                                     }
-                                    .padding(.horizontal, 18).padding(.vertical, 15)
+                                    .padding(.horizontal, 18).padding(.vertical, 11)
                                     .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Color.line).frame(height: 0.5) } }
                                     .contentShape(.rect)
                                 }
@@ -53,9 +56,12 @@ struct SiddurView: View {
                         HStack {
                             Image(systemName: "chevron.left").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
                             Spacer()
-                            Text("משנה יומית").font(.he(21)).foregroundStyle(Color.ink)
+                            VStack(alignment: .trailing, spacing: 0) {
+                                Text("משנה יומית").font(.he(20)).foregroundStyle(Color.ink)
+                                Text("Mishnah of the day").font(.caption).foregroundStyle(Color.sub)
+                            }
                         }
-                        .padding(.horizontal, 18).padding(.vertical, 15)
+                        .padding(.horizontal, 18).padding(.vertical, 11)
                         .card(radius: 22)
                     }
                     .buttonStyle(.plain)
@@ -66,7 +72,7 @@ struct SiddurView: View {
                 .padding(16)
             }
             .background(Color.bg)
-            .navigationTitle("סידור")
+            .navigationTitle("Siddur")
             .toolbar { SettingsButton() }
             .navigationDestination(for: String.self) { id in
                 if id == "mishnah" { MishnahReader() }
@@ -74,7 +80,9 @@ struct SiddurView: View {
             }
         }
         .task(id: local.nusach) { await load() }
-        .onChange(of: router.openMishnah, initial: true) { _, n in if n > 0 { path = ["mishnah"] } }
+        .onChange(of: router.mishnahRequested, initial: true) { _, on in
+            if on { path = ["mishnah"]; router.mishnahRequested = false }
+        }
     }
 
     private func load() async {

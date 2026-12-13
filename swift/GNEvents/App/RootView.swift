@@ -28,7 +28,6 @@ struct RootView: View {
                 SiddurView()
             }
         }
-        .minimizeTabBarOnScroll()
         .overlay(alignment: .top) { MishnahBanner() }
         .sheet(isPresented: $router.settings) { SettingsView() }
         .sheet(item: $router.addPost) { req in AddPostView(editId: req.editId) }
@@ -72,10 +71,6 @@ extension View {
             case .shul(let slug): ShulView(slug: slug)
             }
         }
-    }
-
-    @ViewBuilder func minimizeTabBarOnScroll() -> some View {
-        if #available(iOS 26.0, *) { tabBarMinimizeBehavior(.onScrollDown) } else { self }
     }
 }
 
