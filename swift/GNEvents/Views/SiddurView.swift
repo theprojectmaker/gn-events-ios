@@ -20,10 +20,6 @@ struct SiddurView: View {
                     .environment(\.layoutDirection, .rightToLeft)
 
                     Text("תפילות").font(.he(15, bold: true)).foregroundStyle(Color.sub).padding(.top, 8)
-                    if holyDay {
-                        Text("The Shabbat and Yom Tov prayers aren't in the Siddur yet. These are the weekday prayers.")
-                            .font(.footnote).foregroundStyle(Color.coral).multilineTextAlignment(.trailing)
-                    }
                     if let book {
                         VStack(spacing: 0) {
                             ForEach(Array(menu(book).enumerated()), id: \.element.id) { i, s in
@@ -98,7 +94,7 @@ struct SiddurView: View {
 
     /// The prayer for now first; Hallel only when it is said, Chanukah candles only in season,
     /// the bedtime Shema only at night.
-    /// Shabbat or Yom Tov: the Siddur only has weekday prayers so far, so nothing is put first as "now".
+    /// Shabbat or Yom Tov: the app is a weekday Siddur (it is not meant for use on Shabbat), so nothing is put first as "now".
     private var holyDay: Bool {
         let iso = Day.iso()
         if Day.weekday(iso) == 6 { return true }
