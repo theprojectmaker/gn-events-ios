@@ -1,29 +1,23 @@
 import PhotosUI
 import SwiftUI
 
-/// Posting in three steps: what kind of post, the details, then a preview before it is sent.
+/// Posting on one screen: event or announcement, the flyer, the name, when and where. Everything
+/// optional is folded under "More details", and the Post button is always at the bottom.
 struct AddPostView: View {
     let editId: String?
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var f = Draft()
-    @State private var step = 0
     @State private var busy = false
     @State private var photo: PhotosPickerItem?
     @State private var loaded = false
+    @State private var previewing = false
+    @FocusState private var focus: Field?
 
-    struct Template: Identifiable { var id: String; var kind: String; var icon: String; var label: String; var sub: String; var title: String; var body: String }
-    static let templates: [Template] = [
-        .init(id: "event", kind: "event", icon: "calendar", label: "Event", sub: "Anything on a date", title: "Event name", body: "What to know: who it's for, what to bring…"),
-        .init(id: "shiur", kind: "event", icon: "book", label: "Shiur or class", sub: "Learning, lectures", title: "e.g. Weekly Gemara shiur", body: "Topic, who's teaching, level…"),
-        .init(id: "kids", kind: "event", icon: "face.smiling", label: "Kids & teens", sub: "Youth programs", title: "e.g. Chanukah carnival", body: "Ages, what's planned, pickup time…"),
-        .init(id: "simcha", kind: "event", icon: "wineglass", label: "Kiddush & simcha", sub: "Celebrations", title: "e.g. Kiddush in honor of…", body: "Who's sponsoring, in honor of…"),
-        .init(id: "tzedaka", kind: "event", icon: "heart", label: "Tzedaka & chesed", sub: "Drives, volunteering", title: "e.g. Coat drive", body: "What's needed and how to help…"),
-        .init(id: "ann", kind: "announcement", icon: "megaphone", label: "Announcement", sub: "News, no date", title: "Headline", body: "The announcement"),
-    ]
+    enum Field { case title, body, location }
 
     struct Draft: Codable, Equatable {
-        var tpl = ""
+        var tpl = "event" // "event" | "ann" (older drafts may hold other event kinds)
         var title = "", body = "", location = "", host = ""
         var date = Date(), multi = false, endDate = Date()
         var allDay = false, time = Day.at(Day.iso(), minutes: 19 * 60), hasEnd = false, endTime = Day.at(Day.iso(), minutes: 21 * 60)
@@ -31,27 +25,22 @@ struct AddPostView: View {
         var image: Data?, ratio: Double?, removeImage = false, oldImage: String?
     }
 
-    private var tpl: Template { Self.templates.first { $0.id == f.tpl } ?? Self.templates[0] }
-    private var event: Bool { tpl.kind == "event" }
+    private var event: Bool { f.tpl != "ann" }
+    private var kind: String { event ? "event" : "announcement" }
+    private var goesLive: Bool { store.admin }
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch step {
-                case 0: templates
-                case 1: details
-                default: preview
+            form
+                .background(Color.bg)
+                .navigationTitle(editId != nil ? "Edit post" : "New post")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .primaryAction) { Button("Preview") { if check() { previewing = true } } }
                 }
-            }
-            .background(Color.bg)
-            .navigationTitle(editId != nil ? "Edit post" : step == 0 ? "New post" : step == 1 ? tpl.label : "Preview")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if step == 2 || (step == 1 && editId == nil) { Button("Back") { withAnimation { step -= 1 } } } else { Button("Cancel") { dismiss() } }
-                }
-                if step == 1 { ToolbarItem(placement: .confirmationAction) { Button("Preview") { next() } } }
-            }
+                .safeAreaInset(edge: .bottom) { sendBar }
+                .sheet(isPresented: $previewing) { preview }
         }
         .task { load() }
         .onChange(of: f) { _, v in
@@ -82,54 +71,19 @@ struct AddPostView: View {
             if let d = p.date, let m = Post.minutes(p.endTime) { f.hasEnd = true; f.endTime = Day.at(d, minutes: m) }
             f.cost = p.cost ?? ""; f.signup = p.signup == true; f.signupUrl = p.signupUrl ?? ""; f.signupContact = p.signupContact ?? ""
             if let b = p.signupBy { f.hasSignupBy = true; f.signupBy = Day.date(b) }
-            f.url = p.url ?? ""; f.more = !(f.cost.isEmpty && !f.signup && f.url.isEmpty)
+            f.url = p.url ?? ""
+            f.more = !(f.cost.isEmpty && !f.signup && f.url.isEmpty) || f.multi || f.hasEnd
             f.oldImage = p.imageURL?.absoluteString; f.ratio = p.ratio
-            step = 1
-        } else if let d = UserDefaults.standard.data(forKey: "draft"), let draft = try? JSONDecoder().decode(Draft.self, from: d), !draft.tpl.isEmpty {
+        } else if let d = UserDefaults.standard.data(forKey: "draft"), let draft = try? JSONDecoder().decode(Draft.self, from: d), !draft.title.isEmpty {
             f = draft
-            f.host = f.host.isEmpty ? store.account?.org ?? "" : f.host
+            if f.host.isEmpty { f.host = store.account?.org ?? "" }
         } else {
             f.host = store.account?.org ?? ""
         }
     }
 
-    // ---- step 1 ----
-    private var templates: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("What are you posting?").font(.display(26)).foregroundStyle(Color.ink)
-                if !f.tpl.isEmpty && !f.title.isEmpty {
-                    Button { withAnimation { step = 1 } } label: {
-                        Label("Continue your draft: \(f.title)", systemImage: "pencil").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered).controlSize(.large)
-                }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach(Self.templates) { t in
-                        Button {
-                            let host = f.host
-                            f = Draft(); f.tpl = t.id; f.host = host
-                            withAnimation { step = 1 }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Image(systemName: t.icon).font(.title2).foregroundStyle(Color.teal)
-                                Text(t.label).font(.headline).foregroundStyle(Color.ink)
-                                Text(t.sub).font(.caption).foregroundStyle(Color.sub)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-                            .padding(16)
-                            .card(radius: 22)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                Text("An admin checks every post before it goes up.").font(.footnote).foregroundStyle(Color.sub).frame(maxWidth: .infinity).padding(.top, 8)
-            }
-            .padding(16)
-        }
-    }
+    // MARK: The form
 
-    // ---- step 2 ----
     private var places: [String] {
         let recent = UserDefaults.standard.stringArray(forKey: "recentPlaces") ?? []
         var all: [String] = []
@@ -138,57 +92,151 @@ struct AddPostView: View {
         return Array((q.isEmpty ? all : all.filter { $0.lowercased().contains(q) && $0.lowercased() != q }).prefix(6))
     }
 
-    private var details: some View {
-        Form {
-            Section {
-                PhotosPicker(selection: $photo, matching: .images) {
-                    if let d = f.image, let img = UIImage(data: d) {
-                        Image(uiImage: img).resizable().scaledToFit().frame(maxHeight: 220).clipShape(.rect(cornerRadius: 14))
-                    } else if let old = f.oldImage, !f.removeImage, let u = URL(string: old) {
-                        Flyer(url: u, ratio: f.ratio ?? 0.82).frame(maxHeight: 220).clipShape(.rect(cornerRadius: 14))
-                    } else {
-                        Label(event ? "Add the flyer" : "Add a picture (optional)", systemImage: "photo.badge.plus")
-                    }
+    private var form: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                if editId == nil { kindPicker }
+                flyer
+                group("What") {
+                    TextField(event ? "Event name" : "Headline", text: $f.title)
+                        .font(.title3.weight(.semibold)).focused($focus, equals: .title).submitLabel(.next)
+                        .onSubmit { focus = .body }
+                    Divider().overlay(Color.line)
+                    TextField(event ? "What to know: who it's for, what to bring… (optional)" : "The announcement", text: $f.body, axis: .vertical)
+                        .lineLimit(3...10).focused($focus, equals: .body)
                 }
-                if f.image != nil || (f.oldImage != nil && !f.removeImage) {
-                    Button("Remove picture", role: .destructive) { f.image = nil; f.ratio = nil; f.removeImage = true; photo = nil }
-                }
-            }
-            Section(event ? "Event" : "Announcement") {
-                TextField(tpl.title, text: $f.title)
-                TextField(tpl.body, text: $f.body, axis: .vertical).lineLimit(3...10)
-                TextField("Hosted by (shul or group)", text: $f.host)
-            }
-            if event {
-                Section("When") {
-                    HStack {
-                        ForEach([("Today", 0), ("Tomorrow", 1), ("Shabbat", nextShabbat())], id: \.0) { label, n in
-                            Button(label) { f.date = Day.date(Day.add(Day.iso(), n)) }.buttonStyle(.bordered).font(.footnote.weight(.semibold))
-                        }
-                    }
-                    DatePicker(f.multi ? "First day" : "Date", selection: $f.date, in: Date().addingTimeInterval(-86400 * 365)..., displayedComponents: .date)
-                    Toggle("Runs several days", isOn: $f.multi)
-                    if f.multi { DatePicker("Last day", selection: $f.endDate, in: f.date..., displayedComponents: .date) }
-                    Toggle("All day", isOn: $f.allDay)
-                    if !f.allDay {
-                        DatePicker("Starts", selection: $f.time, displayedComponents: .hourAndMinute)
-                        Toggle("Add an end time", isOn: $f.hasEnd)
-                        if f.hasEnd { DatePicker("Ends", selection: $f.endTime, displayedComponents: .hourAndMinute) }
-                    }
-                }
-                Section {
-                    TextField("Where", text: $f.location)
-                    if !places.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack {
-                                ForEach(places, id: \.self) { n in Button(n) { f.location = n }.buttonStyle(.bordered).font(.footnote) }
+                if event {
+                    when
+                    group("Where") {
+                        TextField("Shul, hall or address", text: $f.location).focused($focus, equals: .location)
+                        if !places.isEmpty && focus == .location || (!places.isEmpty && f.location.isEmpty) {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack {
+                                    ForEach(places, id: \.self) { n in
+                                        chip(n, on: f.location == n) { f.location = n; focus = nil }
+                                    }
+                                }
                             }
                         }
                     }
-                } header: { Text("Where") }
-                Section {
-                    Toggle("Cost, sign-up or a link", isOn: $f.more.animation())
-                    if f.more {
+                }
+                more
+            }
+            .padding(16)
+            .padding(.bottom, 20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var kindPicker: some View {
+        HStack(spacing: 10) {
+            kindTile("event", "calendar", "Event", "Has a date")
+            kindTile("ann", "megaphone", "Announcement", "News, no date")
+        }
+    }
+
+    private func kindTile(_ id: String, _ icon: String, _ label: String, _ sub: String) -> some View {
+        let on = (id == "ann") == !event
+        return Button { withAnimation(.snappy) { f.tpl = id } } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.title3)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(label).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(sub).font(.caption).opacity(0.7)
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(on ? .black : Color.ink)
+            .padding(14)
+            .background(on ? Color.teal : Color.card, in: .rect(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: f.tpl)
+    }
+
+    private var hasPicture: Bool { f.image != nil || (f.oldImage != nil && !f.removeImage) }
+
+    private var flyer: some View {
+        VStack(spacing: 8) {
+            PhotosPicker(selection: $photo, matching: .images) {
+                if let d = f.image, let img = UIImage(data: d) {
+                    Image(uiImage: img).resizable().scaledToFit().frame(maxHeight: 280).clipShape(.rect(cornerRadius: 18))
+                        .frame(maxWidth: .infinity)
+                } else if let old = f.oldImage, !f.removeImage, let u = URL(string: old) {
+                    Flyer(url: u, ratio: f.ratio ?? 0.82).frame(maxHeight: 280).clipShape(.rect(cornerRadius: 18))
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "photo.badge.plus").font(.system(size: 30)).foregroundStyle(Color.teal)
+                        Text(event ? "Add the flyer" : "Add a picture").font(.headline).foregroundStyle(Color.ink)
+                        Text(event ? "People see it first, and it goes in the notification" : "Optional").font(.footnote).foregroundStyle(Color.sub)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 30)
+                    .background(Color.card, in: .rect(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.line, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
+                }
+            }
+            .buttonStyle(.plain)
+            if hasPicture {
+                HStack(spacing: 18) {
+                    PhotosPicker("Change", selection: $photo, matching: .images)
+                    Button("Remove", role: .destructive) { f.image = nil; f.ratio = nil; f.removeImage = true; photo = nil }
+                }
+                .font(.subheadline.weight(.semibold))
+            }
+        }
+    }
+
+    private var when: some View {
+        group("When") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach([("Today", 0), ("Tomorrow", 1), ("Friday", daysUntil(5)), ("Sunday", daysUntil(0))], id: \.0) { label, n in
+                        let d = Day.add(Day.iso(), n)
+                        chip(label, on: Day.iso(f.date) == d) { f.date = Day.date(d) }
+                    }
+                }
+            }
+            DatePicker(f.multi ? "First day" : "Date", selection: $f.date, in: Date().addingTimeInterval(-86400 * 365)..., displayedComponents: .date)
+            Divider().overlay(Color.line)
+            Toggle("All day", isOn: $f.allDay.animation())
+            if !f.allDay {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach([("Morning", 9 * 60), ("Noon", 12 * 60), ("Evening", 19 * 60), ("8 PM", 20 * 60)], id: \.0) { label, m in
+                            let on = Day.cal.component(.hour, from: f.time) * 60 + Day.cal.component(.minute, from: f.time) == m
+                            chip(label, on: on) { f.time = Day.at(Day.iso(f.date), minutes: m) }
+                        }
+                    }
+                }
+                DatePicker("Starts", selection: $f.time, displayedComponents: .hourAndMinute)
+            }
+        }
+    }
+
+    private var more: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button { withAnimation(.snappy) { f.more.toggle() } } label: {
+                HStack {
+                    Text("More details").font(.headline).foregroundStyle(Color.ink)
+                    Text(event ? "host, end time, cost, sign-up, link" : "host, link").font(.footnote).foregroundStyle(Color.sub)
+                    Spacer()
+                    Image(systemName: "chevron.down").rotationEffect(.degrees(f.more ? 180 : 0)).foregroundStyle(Color.sub)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if f.more {
+                VStack(alignment: .leading, spacing: 12) {
+                    TextField("Hosted by (shul or group)", text: $f.host)
+                    if event {
+                        Divider().overlay(Color.line)
+                        Toggle("Runs several days", isOn: $f.multi)
+                        if f.multi { DatePicker("Last day", selection: $f.endDate, in: f.date..., displayedComponents: .date) }
+                        if !f.allDay {
+                            Toggle("End time", isOn: $f.hasEnd)
+                            if f.hasEnd { DatePicker("Ends", selection: $f.endTime, displayedComponents: .hourAndMinute) }
+                        }
+                        Divider().overlay(Color.line)
                         TextField("Cost (e.g. $18, Free)", text: $f.cost)
                         Toggle("People need to sign up", isOn: $f.signup)
                         if f.signup {
@@ -197,21 +245,60 @@ struct AddPostView: View {
                             Toggle("Sign-up deadline", isOn: $f.hasSignupBy)
                             if f.hasSignupBy { DatePicker("Sign up by", selection: $f.signupBy, displayedComponents: .date) }
                         }
-                        TextField("More-info link (https://…)", text: $f.url).keyboardType(.URL).textInputAutocapitalization(.never)
                     }
+                    Divider().overlay(Color.line)
+                    TextField("More-info link (https://…)", text: $f.url).keyboardType(.URL).textInputAutocapitalization(.never)
                 }
-            } else {
-                Section("Link") { TextField("More-info link (optional)", text: $f.url).keyboardType(.URL).textInputAutocapitalization(.never) }
-            }
-            Section {
-                Button { next() } label: { Text("Preview").frame(maxWidth: .infinity).font(.headline) }
+                .padding(16)
+                .card(radius: 20)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .scrollContentBackground(.hidden)
-        .scrollDismissesKeyboard(.interactively)
     }
 
-    private func nextShabbat() -> Int { (6 - Day.weekday(Day.iso()) + 7) % 7 }
+    private func group(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Eyebrow(text: title)
+            VStack(alignment: .leading, spacing: 12) { content() }
+                .padding(16)
+                .card(radius: 20)
+        }
+    }
+
+    private func chip(_ label: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Text(label).font(.subheadline.weight(.semibold))
+                .foregroundStyle(on ? .black : Color.ink)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(on ? Color.teal : Color.bg, in: .capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func daysUntil(_ weekday: Int) -> Int {
+        let n = (weekday - Day.weekday(Day.iso()) + 7) % 7
+        return n == 0 ? 7 : n
+    }
+
+    private var sendBar: some View {
+        VStack(spacing: 6) {
+            Button { Task { await send() } } label: {
+                HStack(spacing: 8) {
+                    if busy { ProgressView().tint(.black) }
+                    Text(editId != nil ? "Save changes" : goesLive ? "Post it" : "Send for approval")
+                }
+                .frame(maxWidth: .infinity).font(.headline)
+            }
+            .buttonStyle(.borderedProminent).foregroundStyle(.black).controlSize(.large).disabled(busy)
+            Text(editId != nil ? (goesLive ? "Changes show right away." : "Changes go back to an admin to check.")
+                 : goesLive ? "Everyone gets a notification." : "An admin checks it first, then everyone gets a notification.")
+                .font(.caption).foregroundStyle(Color.sub)
+        }
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
+        .background(.bar)
+    }
+
+    // MARK: Checks, preview, sending
 
     private var problems: [String] {
         let link = { (u: String) in u.trimmed.isEmpty || Rx.test("^https?://", u.trimmed.lowercased()) }
@@ -225,22 +312,24 @@ struct AddPostView: View {
         return out
     }
 
-    private func next() {
-        if let p = problems.first { Alerts.show(p); return }
-        withAnimation { step = 2 }
+    private func check() -> Bool {
+        if let p = problems.first { Alerts.show(p); if f.title.trimmed.isEmpty { focus = .title }; return false }
+        return true
     }
 
     private func timeText(_ d: Date) -> String { Day.fmt(d, "h:mm a") }
 
     private var post: Post {
         let date = Day.iso(f.date)
-        return Post(id: editId ?? "preview", kind: tpl.kind, title: f.title.trimmed, body: f.body.trimmed.nilIfEmpty,
-                    date: event ? date : nil, endDate: event && f.multi ? Day.iso(f.endDate) : nil,
-                    time: event && !f.allDay ? timeText(f.time) : nil, endTime: event && !f.allDay && f.hasEnd ? timeText(f.endTime) : nil,
+        let detail = event && f.more
+        return Post(id: editId ?? "preview", kind: kind, title: f.title.trimmed, body: f.body.trimmed.nilIfEmpty,
+                    date: event ? date : nil, endDate: event && detail && f.multi ? Day.iso(f.endDate) : nil,
+                    time: event && !f.allDay ? timeText(f.time) : nil, endTime: event && detail && !f.allDay && f.hasEnd ? timeText(f.endTime) : nil,
                     location: event ? f.location.trimmed.nilIfEmpty : nil, host: f.host.trimmed.nilIfEmpty,
-                    cost: event && f.more ? f.cost.trimmed.nilIfEmpty : nil, signup: event && f.more && f.signup ? true : nil,
+                    cost: detail ? f.cost.trimmed.nilIfEmpty : nil, signup: detail && f.signup ? true : nil,
                     signupUrl: nil, signupContact: nil, signupBy: nil, image: nil, ratio: f.ratio, url: nil, source: "manual", by: nil,
-                    createdAt: Day.nowStamp(), status: nil)
+                    createdAt: Day.nowStamp(), status: nil,
+                    author: store.account?.name, authorAdmin: store.admin ? true : nil)
     }
 
     private var previewPost: Post {
@@ -250,34 +339,33 @@ struct AddPostView: View {
         return p
     }
 
-    // ---- step 3 ----
     private var preview: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("This is how it will look in the feed.").font(.subheadline).foregroundStyle(Color.sub)
-                PosterCard(post: previewPost, picture: f.image.flatMap(UIImage.init(data:))).allowsHitTesting(false)
-                Button { Task { await send() } } label: {
-                    HStack { if busy { ProgressView().tint(.black) }; Text(editId != nil ? "Save changes" : store.admin ? "Post it" : "Send for approval") }
-                        .frame(maxWidth: .infinity).font(.headline)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("This is how it will look.").font(.subheadline).foregroundStyle(Color.sub)
+                    PosterCard(post: previewPost, picture: f.image.flatMap(UIImage.init(data:))).allowsHitTesting(false)
                 }
-                .buttonStyle(.borderedProminent).foregroundStyle(.black).controlSize(.large).disabled(busy)
-                if !store.admin && editId == nil {
-                    Text("An admin checks it first. You can follow it in Settings › My posts.").font(.footnote).foregroundStyle(Color.sub).frame(maxWidth: .infinity)
-                }
+                .padding(16)
             }
-            .padding(16)
+            .background(Color.bg)
+            .navigationTitle("Preview")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { previewing = false } } }
         }
+        .presentationDetents([.large])
     }
 
     private func send() async {
+        guard check() else { return }
         busy = true
         defer { busy = false }
         let p = post
-        var body: [String: Any] = ["kind": tpl.kind, "title": p.title, "body": f.body.trimmed]
+        var body: [String: Any] = ["kind": kind, "title": p.title, "body": f.body.trimmed]
         if let d = f.image { body["image"] = d.base64EncodedString() }
         if f.removeImage { body["removeImage"] = true }
         if let r = f.ratio { body["ratio"] = r }
-        if let u = f.url.trimmed.nilIfEmpty { body["url"] = u }
+        if let u = f.url.trimmed.nilIfEmpty, f.more { body["url"] = u }
         if let h = p.host { body["host"] = h }
         if event {
             body["date"] = p.date
@@ -308,4 +396,3 @@ struct AddPostView: View {
         }
     }
 }
-

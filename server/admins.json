@@ -1,0 +1,4 @@
+{
+  "about": "Admins of GN Events. Each entry is the SHA-256 of a lowercased email, so the emails are not public. Add one with: node scripts/add-admin.mjs someone@example.com. An account becomes admin only after it signs in with Apple using that email.",
+  "sha256": []
+}

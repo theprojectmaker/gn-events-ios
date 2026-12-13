@@ -18,15 +18,30 @@ struct GNEventsApp: App {
     }
 }
 
-/// Shows reminders even while the app is open.
+/// Shows reminders and new-post notifications even while the app is open; tapping a new-post
+/// notification opens that post.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         return true
     }
 
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Task { await Push.shared.registered(deviceToken) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        if Push.postId(notification.request.content.userInfo) != nil { Task { @MainActor in await Store.shared.refresh() } }
+        return [.banner, .list, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let id = Push.postId(response.notification.request.content.userInfo) else { return }
+        await MainActor.run {
+            Task { await Store.shared.refresh(); Router.shared.open(post: id) }
+        }
     }
 }
 

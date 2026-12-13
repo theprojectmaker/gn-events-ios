@@ -15,7 +15,7 @@ struct HomeView: View {
         return store.live.filter { p in
             if !q.isEmpty { return [p.title, p.body, p.host, p.location].contains { $0?.lowercased().contains(q) == true } }
             return savedOnly ? local.saved.contains(p.id) : !p.isPast
-        }.sorted { $0.createdAt > $1.createdAt }
+        }.starredFirst
     }
 
     var body: some View {
@@ -63,6 +63,11 @@ struct HomeView: View {
         .navigationTitle("GN Events")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if store.canPost {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { router.addPost = .init() } label: { Image(systemName: "plus") }.accessibilityLabel("New post")
+                }
+            }
             SettingsButton()
         }
     }

@@ -20,8 +20,12 @@ struct PosterCard: View {
                         .font(.caption.weight(.semibold)).foregroundStyle(Color.teal).lineLimit(1)
                     if post.isNew { Text("New").font(.caption.weight(.bold)).foregroundStyle(Color.coral) }
                 }
-                Text(post.title).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
+                HStack(spacing: 6) {
+                    if post.isStarred { Image(systemName: "star.fill").font(.footnote).foregroundStyle(Color(hex: 0xFFC95C)) }
+                    Text(post.title).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
+                }
                 if !post.text.isEmpty { Text(post.text).font(.subheadline).foregroundStyle(Color.sub).lineLimit(2) }
+                Byline(post: post).padding(.top, 2)
             }
             Spacer(minLength: 0)
             if let url = post.imageURL { Thumb(url: url, tint: post.tint, size: 76) }
@@ -48,6 +52,7 @@ struct PosterCard: View {
                     .background(Color(hex: post.tint), in: .rect(cornerRadius: 24))
             }
             FlowLayout(spacing: 8) {
+                if post.isStarred { StarTag() }
                 if !post.whenLabel.isEmpty { Pill(text: post.whenLabel, filled: true) }
                 if post.signup == true { Pill(text: "Sign-up needed") }
                 if let c = post.cost, !c.isEmpty { Pill(text: c) }
@@ -57,6 +62,7 @@ struct PosterCard: View {
             .padding(.horizontal, 2)
             if post.imageURL != nil || picture != nil { Text(post.title).font(.headline).foregroundStyle(Color.ink).padding(.top, 8).padding(.horizontal, 2) }
             if let l = post.location, !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(Color.sub).padding(.top, 3).padding(.horizontal, 2) }
+            Byline(post: post).padding(.top, 4).padding(.horizontal, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -74,6 +80,7 @@ struct PosterCard: View {
             else if let url = post.imageURL { Flyer(url: url, ratio: post.ratio ?? 1.5).clipShape(.rect(cornerRadius: 16)).padding(.top, 12) }
             Text(post.title).font(.system(size: 22, weight: .bold)).foregroundStyle(Color.ink).padding(.top, 8)
             if !post.text.isEmpty { Text(post.text).font(.subheadline).foregroundStyle(Color.sub).lineLimit(3).padding(.top, 6) }
+            Byline(post: post).padding(.top, 8)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)

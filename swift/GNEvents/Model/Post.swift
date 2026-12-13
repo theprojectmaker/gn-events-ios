@@ -24,6 +24,11 @@ struct Post: Codable, Identifiable, Hashable {
     var by: String?
     var createdAt: String
     var status: String?          // "live" | "pending"
+    var author: String? = nil       // the poster's name, shown under the post
+    var authorAdmin: Bool? = nil    // posted by an admin: the name is in bold
+    var starred: Bool? = nil        // an admin marked it important
+
+    var isStarred: Bool { starred == true }
 
     var isEvent: Bool { (kind ?? "event") == "event" }
     var isPending: Bool { status == "pending" }

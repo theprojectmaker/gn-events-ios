@@ -84,6 +84,7 @@ final class Local {
     var nusach: String { didSet { d.set(nusach, forKey: "nusach") } }
     var place: [String: Int] { didSet { d.set(place, forKey: "place") } } // where each prayer was left
     var candles: Bool { didSet { d.set(candles, forKey: "candles") } }
+    var newPosts: Bool { didSet { d.set(newPosts, forKey: "newPosts") } } // a notification for each new post
 
     private init() {
         if !d.bool(forKey: "migrated") { Local.migrate(d) }
@@ -102,6 +103,7 @@ final class Local {
         nusach = d.string(forKey: "nusach") ?? "ashkenaz"
         place = d.dictionary(forKey: "place") as? [String: Int] ?? [:]
         candles = d.bool(forKey: "candles")
+        newPosts = d.object(forKey: "newPosts") as? Bool ?? true
     }
 
     private static func migrate(_ d: UserDefaults) {

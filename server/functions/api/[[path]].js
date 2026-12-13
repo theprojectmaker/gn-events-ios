@@ -1,5 +1,7 @@
 // GN Events shared posts. Anyone can send a post; it stays hidden until an admin approves it.
-// Storage is one KV namespace: "index" holds the post list, "img:<id>" holds each poster picture.
+// Storage is one KV namespace: "index" holds the post list, "img:<id>" holds each poster picture,
+// "devices" the phones that get a notification for each new post.
+import ADMINS from "../../admins.json";
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "content-type,x-admin,x-account",
@@ -27,13 +29,71 @@ async function sha(s) {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const pub = (a) => ({ id: a.id, name: a.name, email: a.email, phone: a.phone, org: a.org, role: a.role, app: a.app, createdAt: a.createdAt });
+const pub = (a) => ({ id: a.id, name: a.name, email: a.email, phone: a.phone, org: a.org, role: a.role, app: a.app, createdAt: a.createdAt, verified: a.verifiedEmail ? true : undefined });
 
-export async function onRequest({ request, env, params }) {
+// Admins: an account whose email is proven by Sign in with Apple and is on server/admins.json (stored
+// as hashes, the repo is public) or in the ADMIN_EMAILS setting. Typing an email into an account proves nothing.
+async function isAdminAcct(a, env) {
+  if (!a?.verifiedEmail) return false;
+  const e = a.verifiedEmail.toLowerCase();
+  const extra = (env.ADMIN_EMAILS || "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
+  return extra.includes(e) || (ADMINS.sha256 || []).includes(await sha(e));
+}
+
+// Sign in with Apple: check the identity token the phone got from Apple.
+const BUNDLE_ID = "com.solyapps.gnevents";
+const b64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
+async function appleClaims(token) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) return null;
+  const [h, p, sig] = parts;
+  const header = JSON.parse(new TextDecoder().decode(b64u(h)));
+  const claims = JSON.parse(new TextDecoder().decode(b64u(p)));
+  const keys = (await (await fetch("https://appleid.apple.com/auth/keys")).json()).keys || [];
+  const jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) return null;
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64u(sig), new TextEncoder().encode(`${h}.${p}`));
+  if (!ok || claims.iss !== "https://appleid.apple.com" || claims.aud !== BUNDLE_ID || claims.exp * 1000 < Date.now()) return null;
+  return claims;
+}
+
+// A notification to every phone that asked for them, through Expo's push service.
+const PUSH_TOKEN = /^ExponentPushToken\[[A-Za-z0-9_-]{10,}\]$/;
+async function notifyAll(env, origin, post) {
+  const tokens = JSON.parse((await env.KV.get("devices")) || "[]");
+  if (!tokens.length) return;
+  const day = post.date
+    ? new Date(post.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
+    : "";
+  const subtitle = [post.kind === "announcement" ? "New announcement" : "New event", day, post.time].filter(Boolean).join(" · ");
+  const text = (post.body || "").replace(/\s+/g, " ").trim();
+  const body = (text.length > 160 ? text.slice(0, 157) + "…" : text) || [post.location, post.host].filter(Boolean).join(" · ") || subtitle;
+  const image = post.image ? origin + post.image : undefined;
+  const gone = new Set();
+  for (let i = 0; i < tokens.length; i += 100) {
+    const batch = tokens.slice(i, i + 100);
+    const msgs = batch.map((to) => ({
+      to, title: post.title, subtitle, body, sound: "default", mutableContent: true, categoryId: "post",
+      data: { postId: post.id, image },
+    }));
+    const r = await fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(msgs),
+    }).catch(() => null);
+    const res = r ? await r.json().catch(() => null) : null;
+    (res?.data || []).forEach((t, k) => { if (t?.details?.error === "DeviceNotRegistered") gone.add(batch[k]); });
+  }
+  if (gone.size) await env.KV.put("devices", JSON.stringify(tokens.filter((t) => !gone.has(t))));
+}
+
+export async function onRequest({ request, env, params, waitUntil }) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const path = (params.path || []).join("/");
   const method = request.method;
-  const admin = !!env.ADMIN_CODE && same(request.headers.get("x-admin") || "", env.ADMIN_CODE);
+  const codeAdmin = !!env.ADMIN_CODE && same(request.headers.get("x-admin") || "", env.ADMIN_CODE);
+  const origin = new URL(request.url).origin;
 
   const load = async () => JSON.parse((await env.KV.get("index")) || "[]");
   const save = (list) => env.KV.put("index", JSON.stringify(list));
@@ -42,7 +102,9 @@ export async function onRequest({ request, env, params }) {
     const [id, token] = h.split(".");
     if (!id || !token || !/^[a-z0-9]{16}$/.test(id)) return null;
     const a = JSON.parse((await env.KV.get(`acct:${id}`)) || "null");
-    return a && same(a.tokenHash, await sha(token)) ? a : null;
+    if (!a) return null;
+    const hash = await sha(token);
+    return same(a.tokenHash, hash) || (a.tokenHashes || []).some((t) => same(t, hash)) ? a : null;
   };
   const putAcct = (a) => env.KV.put(`acct:${a.id}`, JSON.stringify(a));
   const apps = async () => JSON.parse((await env.KV.get("apps")) || "[]");
@@ -54,6 +116,12 @@ export async function onRequest({ request, env, params }) {
     await env.KV.put(k, String(used + 1), { expirationTtl: 172800 });
     return true;
   };
+
+  const me = await getAcct();
+  const meAdmin = await isAdminAcct(me, env);
+  const admin = codeAdmin || meAdmin;
+  const pubMe = (a) => ({ ...pub(a), role: meAdmin && a.id === me?.id ? "admin" : a.role });
+  const goLive = (post) => { if (waitUntil) waitUntil(notifyAll(env, origin, post)); };
 
   try {
     if (path === "posts" && method === "GET") {
@@ -75,10 +143,45 @@ export async function onRequest({ request, env, params }) {
       await putAcct(a);
       return J({ account: pub(a), key: `${id}.${token}` }, 201);
     }
+    // Sign in with Apple: makes an account, links one, or brings yours back on a new phone. It also
+    // proves the email, which is what admin rights hang on.
+    if (path === "account/apple" && method === "POST") {
+      const b = await request.json().catch(() => null);
+      const c = await appleClaims(b?.token).catch(() => null);
+      if (!c?.sub) return J({ error: "Apple couldn't confirm the sign-in. Try again." }, 401);
+      const email = c.email && (c.email_verified === true || c.email_verified === "true") ? String(c.email).toLowerCase() : undefined;
+      const linked = await env.KV.get(`apple:${c.sub}`);
+      let a = linked ? JSON.parse((await env.KV.get(`acct:${linked}`)) || "null") : null;
+      let key;
+      if (a) {
+        if (me && me.id === a.id) key = undefined; // this phone is already signed in to it
+        else {
+          const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+          a.tokenHashes = [await sha(token), ...(a.tokenHashes || [])].slice(0, 6);
+          key = `${a.id}.${token}`;
+        }
+      } else if (me) {
+        a = me;
+      } else {
+        if (!(await ipDay("acct", 6))) return J({ error: "Too many new accounts from here today." }, 429);
+        const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+        const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+        const name = str(b?.name, 60) || (email ? email.split("@")[0] : "") || "GN Events member";
+        a = { id, name, email: email || "", role: "member", createdAt: new Date().toISOString(), tokenHash: await sha(token) };
+        key = `${id}.${token}`;
+      }
+      a.appleSub = c.sub;
+      if (email) { a.verifiedEmail = email; if (!a.email || !EMAIL.test(a.email)) a.email = email; }
+      if (!a.name && b?.name) a.name = str(b.name, 60);
+      await putAcct(a);
+      await env.KV.put(`apple:${c.sub}`, a.id);
+      const isAdm = await isAdminAcct(a, env);
+      return J({ account: { ...pub(a), role: isAdm ? "admin" : a.role }, key });
+    }
     if (path === "account") {
-      const a = await getAcct();
+      const a = me;
       if (!a) return J({ error: "Signed out" }, 401);
-      if (method === "GET") return J({ account: pub(a) });
+      if (method === "GET") return J({ account: pubMe(a) });
       if (method === "PUT") {
         const b = await request.json().catch(() => ({}));
         if (b.name !== undefined) a.name = str(b.name, 60) || a.name;
@@ -89,18 +192,19 @@ export async function onRequest({ request, env, params }) {
         }
         if (b.phone !== undefined) a.phone = str(b.phone, 30) || undefined;
         await putAcct(a);
-        return J({ account: pub(a) });
+        return J({ account: pubMe(a) });
       }
       if (method === "DELETE") {
         await env.KV.delete(`acct:${a.id}`);
+        if (a.appleSub) await env.KV.delete(`apple:${a.appleSub}`);
         await env.KV.put("apps", JSON.stringify((await apps()).filter((x) => x !== a.id)));
         return J({ ok: true });
       }
     }
     if (path === "apply" && method === "POST") {
-      const a = await getAcct();
+      const a = me;
       if (!a) return J({ error: "Make an account first" }, 401);
-      if (a.role === "poster") return J({ account: pub(a) });
+      if (a.role === "poster" || meAdmin) return J({ account: pubMe(a) });
       const b = await request.json().catch(() => null);
       const org = str(b?.org, 100);
       const reason = str(b?.reason, 800);
@@ -113,10 +217,10 @@ export async function onRequest({ request, env, params }) {
       const list = (await apps()).filter((x) => x !== a.id);
       list.unshift(a.id);
       await env.KV.put("apps", JSON.stringify(list.slice(0, 300)));
-      return J({ account: pub(a) });
+      return J({ account: pubMe(a) });
     }
     if (path === "mine" && method === "GET") {
-      const a = await getAcct();
+      const a = me;
       if (!a) return J({ error: "Signed out" }, 401);
       return J((await load()).filter((p) => p.by === a.id));
     }
@@ -143,6 +247,18 @@ export async function onRequest({ request, env, params }) {
     }
 
     if (path === "admin/check") return J({ ok: admin }, admin ? 200 : 401);
+
+    // Phones that want a notification for each new post (Expo push tokens).
+    if (path === "devices" && (method === "POST" || method === "DELETE")) {
+      const b = await request.json().catch(() => null);
+      const token = str(b?.token, 200);
+      if (!PUSH_TOKEN.test(token)) return J({ error: "Bad token" }, 400);
+      if (method === "POST" && !(await ipDay("dev", 20))) return J({ error: "Too many" }, 429);
+      const list = JSON.parse((await env.KV.get("devices")) || "[]").filter((t) => t !== token && t !== b?.old);
+      if (method === "POST") list.unshift(token);
+      await env.KV.put("devices", JSON.stringify(list.slice(0, 20000)));
+      return J({ ok: true });
+    }
 
     // Turn a sent form into post fields (shared by new posts and edits).
     const fields = async (b, id, keepImage) => {
@@ -201,7 +317,7 @@ export async function onRequest({ request, env, params }) {
       const rlKey = `rl:${ip}:${day}`;
       const used = Number((await env.KV.get(rlKey)) || 0);
       if (!admin && used >= PER_IP_PER_DAY) return J({ error: "Too many posts today. Try again tomorrow." }, 429);
-      const acct = admin ? null : await getAcct();
+      const acct = me;
       if (!admin && acct?.role !== "poster") return J({ error: "Only approved posters can post. Apply in Settings." }, 403);
       const b = await request.json().catch(() => null);
       if (!b) return J({ error: "Bad request" }, 400);
@@ -215,6 +331,9 @@ export async function onRequest({ request, env, params }) {
         host: r.post.host || acct?.org || undefined,
         source: "manual",
         by: acct?.id,
+        // Shown under the post; an admin's name is in bold.
+        author: acct?.name || undefined,
+        authorAdmin: meAdmin || undefined,
         status: admin ? "live" : "pending",
         createdAt: new Date().toISOString(),
       };
@@ -224,13 +343,14 @@ export async function onRequest({ request, env, params }) {
       await save(kept);
       for (const old of list.slice(MAX_POSTS)) if (old.image) await env.KV.delete(`img:${old.id}`);
       if (!admin) await env.KV.put(rlKey, String(used + 1), { expirationTtl: 172800 });
+      if (post.status === "live") goLive(post);
       return J(post, 201);
     }
 
     // Edit: admins any post, posters their own (an edited post goes back for approval).
     const edit = /^posts\/([a-z0-9]+)$/.exec(path);
     if (edit && method === "PUT") {
-      const acct = admin ? null : await getAcct();
+      const acct = me;
       const list = await load();
       const i = list.findIndex((x) => x.id === edit[1]);
       if (i < 0) return J({ error: "Not found" }, 404);
@@ -261,7 +381,22 @@ export async function onRequest({ request, env, params }) {
       const list = await load();
       const p = list.find((x) => x.id === approve[1]);
       if (!p) return J({ error: "Not found" }, 404);
+      const wasLive = p.status === "live";
       p.status = "live";
+      await save(list);
+      if (!wasLive) goLive(p);
+      return J(p);
+    }
+
+    // Admins mark a post as important: it shows a star and comes first.
+    const star = /^posts\/([a-z0-9]+)\/star$/.exec(path);
+    if (star && method === "POST") {
+      if (!admin) return J({ error: "Admin only" }, 401);
+      const b = await request.json().catch(() => ({}));
+      const list = await load();
+      const p = list.find((x) => x.id === star[1]);
+      if (!p) return J({ error: "Not found" }, 404);
+      p.starred = b?.on === false ? undefined : true;
       await save(list);
       return J(p);
     }
@@ -271,8 +406,7 @@ export async function onRequest({ request, env, params }) {
       const list = await load();
       const p = list.find((x) => x.id === del[1]);
       if (!admin) {
-        const acct = await getAcct();
-        if (!p || !acct || p.by !== acct.id) return J({ error: "Admin only" }, 401);
+        if (!p || !me || p.by !== me.id) return J({ error: "Admin only" }, 401);
       }
       await save(list.filter((x) => x.id !== del[1]));
       if (p?.image) await env.KV.delete(`img:${p.id}`);

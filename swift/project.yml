@@ -31,6 +31,11 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: NO
+        # Notifications (new posts) and Sign in with Apple (admins); automatic signing turns both on
+        # for the App ID during the TestFlight build.
+        CODE_SIGN_ENTITLEMENTS: GNEvents.entitlements
+    dependencies:
+      - target: NotificationService
     info:
       path: Info.plist
       properties:
@@ -52,3 +57,26 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         NSPhotoLibraryUsageDescription: GN Events lets you pick a flyer picture from your photos.
         NSCalendarsWriteOnlyAccessUsageDescription: GN Events adds events you choose to your calendar.
+
+  # Adds the post's picture to a new-post notification (shown small, and full size when you press and hold).
+  NotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.solyapps.gnevents.NotificationService
+        PRODUCT_NAME: NotificationService
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: GN Events
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService

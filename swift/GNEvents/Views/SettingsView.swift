@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 
 /// Settings: your account and posting, admin tools, the Siddur, pop-ups, reminders, and about.
@@ -7,8 +8,6 @@ struct SettingsView: View {
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var code = ""
-    @State private var checking = false
     @State private var apps: [Account]?
 
     var body: some View {
@@ -22,7 +21,10 @@ struct SettingsView: View {
                                 Text(String(a.name.prefix(1)).uppercased()).font(.title2.weight(.heavy)).foregroundStyle(.black)
                                     .frame(width: 48, height: 48).background(Color.teal, in: .circle)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(a.name).font(.headline)
+                                    HStack(spacing: 6) {
+                                        Text(a.name).font(.headline)
+                                        if a.role == "admin" { Text("Admin").font(.caption.weight(.bold)).foregroundStyle(.black).padding(.horizontal, 7).padding(.vertical, 2).background(Color.teal, in: .capsule) }
+                                    }
                                     Text(a.email).font(.subheadline).foregroundStyle(Color.sub)
                                 }
                             }
@@ -65,7 +67,7 @@ struct SettingsView: View {
                         Button { dismiss(); router.tab = .home } label: {
                             LabeledContent { Text("\(store.pending.count)").foregroundStyle(store.pending.isEmpty ? Color.sub : Color.coral) } label: { Label("Posts waiting for approval", systemImage: "tray") }
                         }
-                        Button("Sign out of admin", role: .destructive) { store.signOut() }
+                        if store.hasAdminCode { Button("Sign out of admin", role: .destructive) { store.signOut() } }
                     }
                 }
 
@@ -84,6 +86,12 @@ struct SettingsView: View {
                 } header: { Text("Pop-ups") } footer: { Text("Small notes that show when you open the app.") }
 
                 Section {
+                    Toggle("New posts", isOn: Binding(get: { local.newPosts }, set: { on in Task {
+                        if !(await Push.shared.set(on)) { local.newPosts = false; Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to hear about new posts.") }
+                    } }))
+                } header: { Text("Notifications") } footer: { Text("A notification with the flyer for every new event and announcement. Press and hold it to see the whole post.") }
+
+                Section {
                     Toggle("Candle lighting", isOn: Binding(get: { local.candles }, set: { on in Task {
                         let got = await Reminders.shared.setCandles(on)
                         if on && !got { Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to get reminders.") }
@@ -97,20 +105,6 @@ struct SettingsView: View {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                 }
 
-                if !store.admin {
-                    Section {
-                        SecureField("Admin code", text: $code).textContentType(.password)
-                        Button {
-                            Task {
-                                checking = true
-                                let ok = await store.signIn(code)
-                                checking = false
-                                if ok { code = "" } else { Alerts.show("That code didn't work", "Check it and try again.") }
-                            }
-                        } label: { HStack { Text("Sign in"); if checking { Spacer(); ProgressView() } } }
-                        .disabled(code.trimmed.isEmpty || checking)
-                    } header: { Text("Admin sign-in") }
-                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -135,6 +129,24 @@ struct AccountView: View {
     var body: some View {
         let editing = store.account != nil
         Form {
+            // Sign in with Apple: the quickest way in, it works on a new phone too, and it confirms the
+            // email (admins need that).
+            if store.account?.verified != true {
+                Section {
+                    SignInWithAppleButton(.continue) { req in
+                        req.requestedScopes = [.fullName, .email]
+                    } onCompletion: { result in
+                        Task { await apple(result, editing) }
+                    }
+                    .signInWithAppleButtonStyle(.white)
+                    .frame(height: 50)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                } footer: {
+                    Text(editing ? "Confirms your email. If you were made an admin, this turns it on. Choose Share My Email when Apple asks."
+                                 : "Choose Share My Email when Apple asks. Or fill in your name and email below.")
+                }
+            }
             Section {
                 TextField("First and last name", text: $name).textContentType(.name)
                 TextField("you@example.com", text: $email).textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never)
@@ -164,6 +176,26 @@ struct AccountView: View {
                 }
             }
         } message: { Text("Your name, email and any posting approval are removed. Posts that are already live stay up.") }
+    }
+
+    private func apple(_ result: Result<ASAuthorization, Error>, _ editing: Bool) async {
+        guard case .success(let auth) = result, let cred = auth.credential as? ASAuthorizationAppleIDCredential,
+              let data = cred.identityToken, let token = String(data: data, encoding: .utf8) else {
+            if case .failure(let e) = result, (e as? ASAuthorizationError)?.code == .canceled { return }
+            Alerts.show("Sign in with Apple didn't work", "Try again, or fill in your name and email.")
+            return
+        }
+        let full = [cred.fullName?.givenName, cred.fullName?.familyName].compactMap { $0 }.joined(separator: " ")
+        busy = true
+        defer { busy = false }
+        switch await store.appleSignIn(token: token, name: full.isEmpty ? name.trimmed.nilIfEmpty : full) {
+        case .failure(let e): Alerts.show("Not signed in", e.message)
+        case .success:
+            if store.admin { dismiss(); Alerts.show("You're an admin", "You can post straight away, approve posts and star the important ones.") }
+            else if editing { dismiss() }
+            else if store.canPost { dismiss() }
+            else { toApply = true }
+        }
     }
 
     private func save(_ editing: Bool) async {

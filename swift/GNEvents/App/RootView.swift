@@ -34,11 +34,18 @@ struct RootView: View {
         .sheet(isPresented: missedShown) { MissedSheet() }
         .fullScreenCover(isPresented: Binding(get: { !local.welcomed }, set: { if !$0 { local.welcomed = true } })) { WelcomeView() }
         .task {
+            #if DEBUG
+            // Testing only: `xcrun simctl launch <device> com.solyapps.gnevents -addPost` opens the post form.
+            if ProcessInfo.processInfo.arguments.contains("-addPost") { router.addPost = .init() }
+            #endif
             await store.refresh()
             await store.refreshAccount()
             await Reminders.shared.topUp()
+            await Push.shared.start()
             await Site.refreshWeek()
         }
+        // Right after the welcome screen: ask about notifications for new posts.
+        .onChange(of: local.welcomed) { _, on in if on { Task { await Push.shared.start() } } }
         .onChange(of: phase) { _, p in
             if p == .background { leftAt = Date() }
             if p == .active {

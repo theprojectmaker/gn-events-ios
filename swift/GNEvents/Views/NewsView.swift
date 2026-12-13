@@ -10,7 +10,7 @@ struct NewsView: View {
     @State private var since: String?
 
     var body: some View {
-        let ann = store.live.filter { !$0.isEvent }.sorted { $0.createdAt > $1.createdAt }
+        let ann = store.live.filter { !$0.isEvent }.starredFirst
         let fresh = since.map { s in ann.filter { $0.createdAt > s } } ?? []
         let older = ann.filter { p in !fresh.contains(p) }
         let past = store.live.filter { $0.isEvent && $0.isPast }.sorted { ($0.lastDay ?? "") > ($1.lastDay ?? "") }
@@ -69,8 +69,12 @@ struct NewsView: View {
                         Text([ago(p.createdAt), p.host ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption.weight(.semibold)).foregroundStyle(Color.sub).lineLimit(1)
                     }
-                    Text(p.title).font(.headline).foregroundStyle(Color.ink)
+                    HStack(spacing: 6) {
+                        if p.isStarred { Image(systemName: "star.fill").font(.footnote).foregroundStyle(Color(hex: 0xFFC95C)) }
+                        Text(p.title).font(.headline).foregroundStyle(Color.ink)
+                    }
                     if !p.text.isEmpty { Text(p.text).font(.subheadline).foregroundStyle(Color.sub).lineLimit(2) }
+                    Byline(post: p, font: .caption)
                 }
                 Spacer(minLength: 0)
                 if let u = p.imageURL { Thumb(url: u, size: 64) }

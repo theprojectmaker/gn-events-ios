@@ -115,3 +115,35 @@ struct FlowLayout: Layout {
         }
     }
 }
+
+/// "by Dana Cohen" under a post. An admin's name is in bold.
+struct Byline: View {
+    let post: Post
+    var font: Font = .footnote
+    var body: some View {
+        if let a = post.author, !a.isEmpty {
+            (Text("by ").foregroundStyle(Color.sub)
+             + Text(a).fontWeight(post.authorAdmin == true ? .bold : .regular).foregroundStyle(post.authorAdmin == true ? Color.ink : Color.sub))
+                .font(font)
+                .lineLimit(1)
+        }
+    }
+}
+
+/// An admin starred the post: it matters.
+struct StarTag: View {
+    var body: some View {
+        Label("Important", systemImage: "star.fill")
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(.black)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Color(hex: 0xFFC95C), in: .capsule)
+    }
+}
+
+extension Array where Element == Post {
+    /// Starred posts first, then the newest.
+    var starredFirst: [Post] {
+        sorted { a, b in a.isStarred != b.isStarred ? a.isStarred : a.createdAt > b.createdAt }
+    }
+}

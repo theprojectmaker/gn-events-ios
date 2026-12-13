@@ -23,7 +23,8 @@ struct Account: Codable, Identifiable, Hashable {
     var email: String
     var phone: String?
     var org: String?
-    var role: String // member | poster
+    var role: String // member | poster | admin
+    var verified: Bool? // the email was confirmed with Sign in with Apple
     var app: Application?
     var createdAt: String
 
@@ -46,7 +47,9 @@ final class Store {
     private(set) var adminCode: String?
     private var accountKey: String?
 
-    var admin: Bool { adminCode != nil }
+    /// Admins are accounts whose email is on the server's admin list and was confirmed with Apple.
+    /// (An admin code from the old app still works on phones that already had one.)
+    var admin: Bool { adminCode != nil || account?.role == "admin" }
     var canPost: Bool { admin || account?.role == "poster" }
     var live: [Post] { posts.filter { !$0.isPending } }
     var pending: [Post] { posts.filter(\.isPending) }
@@ -108,21 +111,21 @@ final class Store {
         }
     }
 
-    func signIn(_ code: String) async -> Bool {
-        let c = code.trimmed
-        var r = URLRequest(url: URL(string: API.base + "/admin/check")!)
-        r.setValue(c, forHTTPHeaderField: "x-admin")
-        guard let (_, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return false }
-        Keychain.set("admin", c)
-        adminCode = c
-        await refresh()
-        return true
-    }
+    var hasAdminCode: Bool { adminCode != nil }
 
     func signOut() {
         Keychain.set("admin", nil)
         adminCode = nil
         posts = posts.filter { !$0.isPending }
+    }
+
+    /// Admins: mark a post important (a star, and it comes first) or take the star off.
+    func star(_ id: String, _ on: Bool) async {
+        if let i = posts.firstIndex(where: { $0.id == id }) { posts[i].starred = on ? true : nil }
+        guard let (status, _) = try? await request("/posts/\(id)/star", method: "POST", body: ["on": on]), status == 200 else {
+            await refresh(); Alerts.show("Couldn't change the star", "Check your connection and try again."); return
+        }
+        await refresh()
     }
 
     func approve(_ id: String) async {
@@ -167,6 +170,22 @@ final class Store {
                 return .failure(AppError(message: errorText(data, "Could not make the account.")))
             }
             keep(a, key: k)
+            return .success(())
+        } catch { return .failure(AppError(message: Self.offline)) }
+    }
+
+    /// Sign in with Apple: makes an account, links it to the one on this phone, or brings an account back
+    /// on a new phone. It confirms the email, which is what admin rights depend on.
+    func appleSignIn(token: String, name: String?) async -> Outcome {
+        do {
+            var body: [String: Any] = ["token": token]
+            if let name, !name.isEmpty { body["name"] = name }
+            let (status, data) = try await request("/account/apple", method: "POST", body: body)
+            guard status == 200, let r = try? JSONDecoder().decode(AccountReply.self, from: data), let a = r.account else {
+                return .failure(AppError(message: errorText(data, "Could not sign in with Apple.")))
+            }
+            keep(a, key: r.key)
+            await refresh()
             return .success(())
         } catch { return .failure(AppError(message: Self.offline)) }
     }

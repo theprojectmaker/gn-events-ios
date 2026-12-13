@@ -39,6 +39,7 @@ struct PostDetailView: View {
                     Color(hex: p.tint).frame(height: 120).clipShape(.rect(cornerRadius: 24))
                 }
                 FlowLayout(spacing: 8) {
+                    if p.isStarred { StarTag() }
                     if p.isPending { Pill(text: "Waiting for approval", color: .coral) }
                     if p.isNew { Pill(text: "New", color: .coral) }
                     if p.signup == true { Pill(text: "Sign-up needed") }
@@ -67,7 +68,16 @@ struct PostDetailView: View {
                         .buttonStyle(.bordered).controlSize(.large).font(.subheadline.weight(.semibold))
                 }
 
-                Text("Posted \(Day.fmt(Day.stamp(p.createdAt), "MMMMd"))").font(.caption).foregroundStyle(Color.sub)
+                HStack(spacing: 4) {
+                    if let a = p.author, !a.isEmpty {
+                        Text("Posted by").foregroundStyle(Color.sub)
+                        Text(a).fontWeight(p.authorAdmin == true ? .bold : .regular).foregroundStyle(p.authorAdmin == true ? Color.ink : Color.sub)
+                        Text("· \(Day.fmt(Day.stamp(p.createdAt), "MMMMd"))").foregroundStyle(Color.sub)
+                    } else {
+                        Text("Posted \(Day.fmt(Day.stamp(p.createdAt), "MMMMd"))").foregroundStyle(Color.sub)
+                    }
+                }
+                .font(.footnote)
 
                 if store.admin || own {
                     VStack(spacing: 10) {
@@ -87,6 +97,11 @@ struct PostDetailView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if store.admin && !p.isPending {
+                    Button { Task { await store.star(p.id, !p.isStarred) } } label: { Image(systemName: p.isStarred ? "star.fill" : "star") }
+                        .accessibilityLabel(p.isStarred ? "Remove star" : "Star as important")
+                        .sensoryFeedback(.success, trigger: p.isStarred)
+                }
                 Button { withAnimation { local.toggleSaved(p.id) } } label: { Image(systemName: saved ? "bookmark.fill" : "bookmark") }
                     .accessibilityLabel(saved ? "Saved" : "Save")
                     .sensoryFeedback(.success, trigger: saved)
