@@ -43,6 +43,9 @@ struct MinyanView: View {
         .onChange(of: router.zmanimRequested, initial: true) { _, on in
             if let on { view = .zmanim; picked = on; router.zmanimRequested = nil }
         }
+        .onChange(of: router.minyanRequested, initial: true) { _, on in
+            if let on { picked = on; if view == .zmanim { view = .shacharit }; router.minyanRequested = nil }
+        }
         .confirmationDialog(acting?.shul ?? "", isPresented: Binding(get: { acting != nil }, set: { if !$0 { acting = nil } }), titleVisibility: .visible, presenting: acting) { m in
             MinyanActions(m: m)
         } message: { m in
@@ -281,9 +284,13 @@ struct DayStrip: View {
                         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(on ? Color.teal : Color.line))
                     }
                     .buttonStyle(.plain)
+                    .id(iso)
                 }
             }
+            .scrollTargetLayout()
         }
+        // Keep the chosen day in view, also when another tab picks it (the Calendar's Minyanim).
+        .scrollPosition(id: Binding(get: { Optional(value) }, set: { _ in }), anchor: .center)
         .sensoryFeedback(.selection, trigger: value)
     }
 }

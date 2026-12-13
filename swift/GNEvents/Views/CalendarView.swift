@@ -3,6 +3,7 @@ import SwiftUI
 /// A month of chapter life: holidays, candle lighting and posters on each day.
 struct CalendarView: View {
     @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
     @State private var month = Day.cal.date(from: Day.cal.dateComponents([.year, .month], from: Date()))!
     @State private var picked = Day.iso()
 
@@ -63,7 +64,7 @@ struct CalendarView: View {
                     }
                 }
                 .padding(8)
-                .background(Color.card, in: .rect(cornerRadius: 26))
+                .card(radius: 26)
                 .gesture(DragGesture(minimumDistance: 30).onEnded { v in
                     if abs(v.translation.width) > abs(v.translation.height) { shift(v.translation.width < 0 ? 1 : -1) }
                 })
@@ -76,31 +77,93 @@ struct CalendarView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 12)
 
-                Text(Day.fmt(picked, "EEEEMMMMd")).font(.display(22)).foregroundStyle(Color.ink).padding(.top, 24)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Day.fmt(picked, "EEEEMMMMd")).font(.display(26)).foregroundStyle(Color.ink)
+                    if let z {
+                        HStack(spacing: 8) {
+                            Text(z.hebrewHe).font(.he(17)).foregroundStyle(Color.sub)
+                            Text("·").foregroundStyle(Color.sub)
+                            Text(z.hebrew).font(.subheadline).foregroundStyle(Color.sub)
+                        }
+                    }
+                }
+                .padding(.top, 28)
+
                 if let z {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(z.hebrewHe).font(.he(26)).foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .trailing)
-                        Text(z.hebrew).font(.footnote).foregroundStyle(Color.sub)
+                    let tags: [String] = [holiday, (z.chanukah ?? 0) > 0 && holiday?.hasPrefix("Chanukah") != true ? "Chanukah \(z.chanukah!)" : nil,
+                                          z.parsha.map { "Parashat \($0)" }].compactMap { $0 }
+                    if !tags.isEmpty {
                         FlowLayout(spacing: 8) {
-                            if let holiday { Pill(text: holiday, color: .coral) }
-                            if let c = z.chanukah, c > 0, holiday?.hasPrefix("Chanukah") != true { Pill(text: "Chanukah \(c)", color: .coral) }
-                            if let p = z.parsha { Pill(text: "Parashat \(p)", color: .ink) }
-                            if let candle { Pill(text: "Shabbat starts \(clock(candle.min))", filled: true) }
-                            if let ends { Pill(text: "Shabbat ends \(clock(ends.min))", color: .ink) }
+                            ForEach(tags, id: \.self) { t in
+                                Text(t).font(.subheadline.weight(.bold)).foregroundStyle(t.hasPrefix("Parashat") ? Color.ink : .black)
+                                    .padding(.horizontal, 12).padding(.vertical, 6)
+                                    .background(t.hasPrefix("Parashat") ? Color.card : Color.coral, in: .capsule)
+                            }
                         }
                         .padding(.top, 12)
                     }
-                    .padding(18)
-                    .background(Color.card, in: .rect(cornerRadius: 24))
-                    .padding(.top, 10)
-                    .padding(.bottom, 20)
-                }
-                if dayPosts.isEmpty {
-                    Text("No posters for this day.").font(.subheadline).foregroundStyle(Color.sub).padding(.top, 4)
-                } else {
-                    VStack(spacing: 30) {
-                        ForEach(dayPosts) { p in NavigationLink(value: Route.post(p.id)) { PosterCard(post: p) }.buttonStyle(.plain) }
+
+                    // The times for that day, and a way into its minyanim while gnzmanim.com has them.
+                    let rows: [(String, String, Int?)] = [
+                        ("sunrise", "Sunrise", z.min("Sunrise")),
+                        ("sunset", "Sunset", z.min("Shekiah")),
+                        ("flame.fill", "Shabbat starts", candle?.min),
+                        ("moon.stars", ends != nil ? "Shabbat ends" : "Nightfall", ends?.min ?? z.min("Tzet Hakokhavim")),
+                    ].filter { $0.2 != nil }
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
+                            HStack(spacing: 12) {
+                                Image(systemName: r.0).font(.subheadline).foregroundStyle(Color.teal).frame(width: 24)
+                                Text(r.1).font(.body).foregroundStyle(Color.ink)
+                                Spacer()
+                                Text(clock(r.2!)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Color.ink)
+                            }
+                            .padding(.vertical, 12)
+                            .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Color.line).frame(height: 1).padding(.leading, 36) } }
+                        }
+                        HStack(spacing: 10) {
+                            Button("All zmanim") { router.zmanimRequested = picked; router.tab = .minyan }
+                            if picked >= today && picked <= Day.add(today, 6) {
+                                Button("Minyanim") { router.minyanRequested = picked; router.tab = .minyan }
+                            }
+                        }
+                        .buttonStyle(.bordered).font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 12)
+                        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
                     }
+                    .padding(.horizontal, 16)
+                    .card()
+                    .padding(.top, 16)
+                }
+
+                SectionHeader(title: "Posted for this day").padding(.top, 28).padding(.bottom, 12)
+                if dayPosts.isEmpty {
+                    Text("Nothing posted for this day.").font(.subheadline).foregroundStyle(Color.sub)
+                        .frame(maxWidth: .infinity).padding(.vertical, 24).card()
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(dayPosts.enumerated()), id: \.element.id) { i, p in
+                            NavigationLink(value: Route.post(p.id)) {
+                                HStack(spacing: 12) {
+                                    Thumb(url: p.imageURL, tint: p.tint, size: 56)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(p.title).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
+                                        let info = [p.timeRange, p.location ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+                                        if !info.isEmpty { Text(info).font(.footnote).foregroundStyle(Color.sub).lineLimit(1) }
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
+                                }
+                                .padding(.vertical, 12)
+                                .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Color.line).frame(height: 1) } }
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .card()
                 }
             }
             .padding(16)
