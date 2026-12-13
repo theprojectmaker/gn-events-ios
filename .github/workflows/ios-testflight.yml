@@ -1,6 +1,12 @@
-# Builds the iOS app on a free GitHub macOS runner with `eas build --local` (no Expo build quota) and sends it to TestFlight.
-# Run it from GitHub: Actions > "iOS build to TestFlight" > Run workflow.
-# Needs one repository secret: EXPO_TOKEN (expo.dev > Account settings > Access tokens).
+# Builds the native Swift app (swift/) on a free GitHub macOS runner and sends it to TestFlight.
+# Run it from GitHub: Actions > "iOS build to TestFlight" > Run workflow. It never runs by itself.
+#
+# Needs four repository secrets (GitHub > Settings > Secrets and variables > Actions):
+#   APPLE_TEAM_ID   your Apple developer Team ID (developer.apple.com > Membership)
+#   ASC_KEY_ID      App Store Connect API key ID     (appstoreconnect.apple.com > Users and Access > Integrations)
+#   ASC_ISSUER_ID   the Issuer ID shown on that same page
+#   ASC_KEY_P8      the whole text of the downloaded AuthKey_XXXX.p8 file (key role: App Manager or Admin)
+# Xcode uses the key to make the signing certificate and profile itself, then uploads the build.
 name: iOS build to TestFlight
 
 on:
@@ -18,37 +24,71 @@ concurrency:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      EAS_SKIP_AUTO_FINGERPRINT: '1'
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
-      - name: Check every Expo module is from the same SDK
-        run: node scripts/check-sdk.cjs
-      - name: Typecheck
-        run: npx tsc --noEmit
-      - name: Check the token is set
+      - name: Check the secrets are set
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then echo "::error::Add the EXPO_TOKEN repository secret first"; exit 1; fi
-          npx --yes eas-cli@latest whoami
-      - name: Build the app on this Mac (eas build --local)
-        run: npx --yes eas-cli@latest build --platform ios --profile production --local --non-interactive --output "$RUNNER_TEMP/app.ipa"
+          for v in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            if [ -z "${!v}" ]; then echo "::error::Add the $v repository secret first"; exit 1; fi
+          done
+      - name: Put the API key where Xcode can read it
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+      - name: Build the app (archive)
+        working-directory: swift
+        run: |
+          set -o pipefail
+          # A build number that is always higher than the last one (the Expo builds included).
+          BUILD=$(date -u +%Y%m%d%H%M)
+          xcodebuild archive \
+            -project GNEvents.xcodeproj -scheme GNEvents -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/GNEvents.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | grep -E "error:|warning: .*signing|ARCHIVE (SUCCEEDED|FAILED)" || true
+          test -d "$RUNNER_TEMP/GNEvents.xcarchive"
+      - name: Make the App Store file, and send it to TestFlight if asked
+        run: |
+          DEST=export
+          if [ "${{ inputs.submit }}" = "true" ]; then DEST=upload; fi
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$DEST</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/GNEvents.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/out" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
       - name: Keep the app file
+        if: ${{ !inputs.submit }}
         uses: actions/upload-artifact@v4
         with:
           name: app-ipa
-          path: ${{ runner.temp }}/app.ipa
+          path: ${{ runner.temp }}/out/*.ipa
           retention-days: 14
-      - name: Send to TestFlight
-        if: ${{ inputs.submit }}
-        run: npx --yes eas-cli@latest submit --platform ios --profile production --path "$RUNNER_TEMP/app.ipa" --non-interactive --wait
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
