@@ -72,8 +72,7 @@ struct SiddurView: View {
                 .padding(16)
             }
             .background(Color.bg)
-            .navigationTitle("Siddur")
-            .toolbar { SettingsButton() }
+            .topBar("Siddur")
             .navigationDestination(for: String.self) { id in
                 if id == "mishnah" { MishnahReader() }
                 else if let book, let s = book.services.first(where: { $0.id == id }) { Reader(service: s, nusach: local.nusach) }

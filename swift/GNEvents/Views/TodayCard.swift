@@ -38,11 +38,9 @@ struct TodayCard: View {
     private func header(_ now: Date, _ z: DayZmanim?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if let hello { Text(hello).font(.subheadline.weight(.semibold)).foregroundStyle(Color.teal) }
-            Text(Day.fmt(now, "EEEE")).font(.display(38)).foregroundStyle(Color.ink)
+            Text(Day.fmt(now, "EEEEMMMMd")).font(.display(24)).foregroundStyle(Color.ink)
             HStack(spacing: 8) {
-                Text(Day.fmt(now, "MMMMd")).font(.headline).foregroundStyle(Color.sub)
                 if let z {
-                    Text("·").foregroundStyle(Color.sub)
                     Text(z.hebrewHe).font(.he(17)).foregroundStyle(Color.sub)
                 }
             }

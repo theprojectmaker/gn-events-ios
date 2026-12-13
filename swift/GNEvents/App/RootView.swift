@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct RootView: View {
     @Environment(Store.self) private var store
@@ -37,17 +38,27 @@ struct RootView: View {
             #if DEBUG
             // Testing only: `xcrun simctl launch <device> com.solyapps.gnevents -addPost` opens the post form.
             if ProcessInfo.processInfo.arguments.contains("-addPost") { router.addPost = .init() }
+            // `-testNewPost`: forget the newest post, then check, so its notification shows.
+            if ProcessInfo.processInfo.arguments.contains("-testNewPost") {
+                UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+                try? await Task.sleep(for: .seconds(3))
+                var known = UserDefaults.standard.stringArray(forKey: "knownPosts") ?? []
+                if !known.isEmpty { known.removeFirst() }
+                UserDefaults.standard.set(known, forKey: "knownPosts")
+                await NewPosts.check()
+                return
+            }
             #endif
             await store.refresh()
             await store.refreshAccount()
             await Reminders.shared.topUp()
-            await Push.shared.start()
+            await NewPosts.start()
             await Site.refreshWeek()
         }
         // Right after the welcome screen: ask about notifications for new posts.
-        .onChange(of: local.welcomed) { _, on in if on { Task { await Push.shared.start() } } }
+        .onChange(of: local.welcomed) { _, on in if on { Task { await NewPosts.start() } } }
         .onChange(of: phase) { _, p in
-            if p == .background { leftAt = Date() }
+            if p == .background { leftAt = Date(); NewPosts.schedule() }
             if p == .active {
                 Task { await store.refresh(); await Site.refreshWeek() }
                 // coming back after 20 minutes counts as opening the app again

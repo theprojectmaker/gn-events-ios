@@ -169,16 +169,12 @@ struct CalendarView: View {
             .padding(16)
         }
         .background(Color.bg)
-        .navigationTitle("Calendar")
-        .toolbar {
+        .topBar("Calendar") {
             if picked != Day.iso() {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Today") {
-                        withAnimation { picked = Day.iso(); month = Day.cal.date(from: Day.cal.dateComponents([.year, .month], from: Date()))! }
-                    }
+                TopBarText(text: "Today") {
+                    withAnimation { picked = Day.iso(); month = Day.cal.date(from: Day.cal.dateComponents([.year, .month], from: Date()))! }
                 }
             }
-            SettingsButton()
         }
         .sensoryFeedback(.selection, trigger: picked)
     }

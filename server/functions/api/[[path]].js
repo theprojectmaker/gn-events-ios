@@ -1,6 +1,6 @@
 // GN Events shared posts. Anyone can send a post; it stays hidden until an admin approves it.
-// Storage is one KV namespace: "index" holds the post list, "img:<id>" holds each poster picture,
-// "devices" the phones that get a notification for each new post.
+// Storage is one KV namespace: "index" holds the post list, "img:<id>" holds each poster picture.
+// (Phones notice new posts themselves and notify on the phone; the server sends nothing.)
 import ADMINS from "../../admins.json";
 const CORS = {
   "access-control-allow-origin": "*",
@@ -58,42 +58,11 @@ async function appleClaims(token) {
   return claims;
 }
 
-// A notification to every phone that asked for them, through Expo's push service.
-const PUSH_TOKEN = /^ExponentPushToken\[[A-Za-z0-9_-]{10,}\]$/;
-async function notifyAll(env, origin, post) {
-  const tokens = JSON.parse((await env.KV.get("devices")) || "[]");
-  if (!tokens.length) return;
-  const day = post.date
-    ? new Date(post.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
-    : "";
-  const subtitle = [post.kind === "announcement" ? "New announcement" : "New event", day, post.time].filter(Boolean).join(" · ");
-  const text = (post.body || "").replace(/\s+/g, " ").trim();
-  const body = (text.length > 160 ? text.slice(0, 157) + "…" : text) || [post.location, post.host].filter(Boolean).join(" · ") || subtitle;
-  const image = post.image ? origin + post.image : undefined;
-  const gone = new Set();
-  for (let i = 0; i < tokens.length; i += 100) {
-    const batch = tokens.slice(i, i + 100);
-    const msgs = batch.map((to) => ({
-      to, title: post.title, subtitle, body, sound: "default", mutableContent: true, categoryId: "post",
-      data: { postId: post.id, image },
-    }));
-    const r = await fetch("https://exp.host/--/api/v2/push/send", {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(msgs),
-    }).catch(() => null);
-    const res = r ? await r.json().catch(() => null) : null;
-    (res?.data || []).forEach((t, k) => { if (t?.details?.error === "DeviceNotRegistered") gone.add(batch[k]); });
-  }
-  if (gone.size) await env.KV.put("devices", JSON.stringify(tokens.filter((t) => !gone.has(t))));
-}
-
-export async function onRequest({ request, env, params, waitUntil }) {
+export async function onRequest({ request, env, params }) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const path = (params.path || []).join("/");
   const method = request.method;
   const codeAdmin = !!env.ADMIN_CODE && same(request.headers.get("x-admin") || "", env.ADMIN_CODE);
-  const origin = new URL(request.url).origin;
 
   const load = async () => JSON.parse((await env.KV.get("index")) || "[]");
   const save = (list) => env.KV.put("index", JSON.stringify(list));
@@ -121,7 +90,6 @@ export async function onRequest({ request, env, params, waitUntil }) {
   const meAdmin = await isAdminAcct(me, env);
   const admin = codeAdmin || meAdmin;
   const pubMe = (a) => ({ ...pub(a), role: meAdmin && a.id === me?.id ? "admin" : a.role });
-  const goLive = (post) => { if (waitUntil) waitUntil(notifyAll(env, origin, post)); };
 
   try {
     if (path === "posts" && method === "GET") {
@@ -248,17 +216,6 @@ export async function onRequest({ request, env, params, waitUntil }) {
 
     if (path === "admin/check") return J({ ok: admin }, admin ? 200 : 401);
 
-    // Phones that want a notification for each new post (Expo push tokens).
-    if (path === "devices" && (method === "POST" || method === "DELETE")) {
-      const b = await request.json().catch(() => null);
-      const token = str(b?.token, 200);
-      if (!PUSH_TOKEN.test(token)) return J({ error: "Bad token" }, 400);
-      if (method === "POST" && !(await ipDay("dev", 20))) return J({ error: "Too many" }, 429);
-      const list = JSON.parse((await env.KV.get("devices")) || "[]").filter((t) => t !== token && t !== b?.old);
-      if (method === "POST") list.unshift(token);
-      await env.KV.put("devices", JSON.stringify(list.slice(0, 20000)));
-      return J({ ok: true });
-    }
 
     // Turn a sent form into post fields (shared by new posts and edits).
     const fields = async (b, id, keepImage) => {
@@ -343,7 +300,6 @@ export async function onRequest({ request, env, params, waitUntil }) {
       await save(kept);
       for (const old of list.slice(MAX_POSTS)) if (old.image) await env.KV.delete(`img:${old.id}`);
       if (!admin) await env.KV.put(rlKey, String(used + 1), { expirationTtl: 172800 });
-      if (post.status === "live") goLive(post);
       return J(post, 201);
     }
 
@@ -381,10 +337,8 @@ export async function onRequest({ request, env, params, waitUntil }) {
       const list = await load();
       const p = list.find((x) => x.id === approve[1]);
       if (!p) return J({ error: "Not found" }, 404);
-      const wasLive = p.status === "live";
       p.status = "live";
       await save(list);
-      if (!wasLive) goLive(p);
       return J(p);
     }
 

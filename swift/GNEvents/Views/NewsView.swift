@@ -48,8 +48,7 @@ struct NewsView: View {
             }
         }
         .refreshable { await store.refresh() }
-        .navigationTitle("News")
-        .toolbar { SettingsButton() }
+        .topBar("News")
         .onAppear {
             if since == nil { since = local.seenAt }
             local.markSeen(newest: ann.first?.createdAt)

@@ -6,6 +6,8 @@ struct HomeView: View {
     @Environment(Router.self) private var router
     @State private var savedOnly = false
     @State private var query = ""
+    @State private var searchOn = false
+    @FocusState private var searchFocus: Bool
 
     private var searching: Bool { !query.trimmed.isEmpty }
 
@@ -59,16 +61,25 @@ struct HomeView: View {
         }
         .background(Color.bg)
         .refreshable { await store.refresh() }
-        .searchable(text: $query, prompt: "Search events and announcements")
-        .navigationTitle("GN Events")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if store.canPost {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { router.addPost = .init() } label: { Image(systemName: "plus") }.accessibilityLabel("New post")
-                }
+        .scrollDismissesKeyboard(.immediately)
+        .topBar("Home") {
+            if store.canPost { TopBarButton(icon: "plus", label: "New post") { router.addPost = .init() } }
+            TopBarButton(icon: "magnifyingglass", label: "Search", on: searchOn) {
+                withAnimation(.snappy) { searchOn.toggle() }
+                if searchOn { searchFocus = true } else { query = ""; searchFocus = false }
             }
-            SettingsButton()
+        } below: {
+            if searchOn {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Color.sub)
+                    TextField("Search events and announcements", text: $query)
+                        .focused($searchFocus).submitLabel(.search).autocorrectionDisabled()
+                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.sub) } }
+                }
+                .padding(.horizontal, 12).frame(height: 40)
+                .background(Color.card, in: .capsule)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
     }
 

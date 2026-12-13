@@ -26,8 +26,7 @@ struct MinyanView: View {
             content(ctx.date)
         }
         .background(Color.bg)
-        .navigationTitle("Minyan")
-        .toolbar { SettingsButton() }
+        .topBar("Minyan")
         .task(id: "\(picked)|\(tick)") {
             async let m = Site.minyanim(picked)
             async let z = Site.zmanim(picked)

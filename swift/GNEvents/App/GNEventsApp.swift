@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftUI
 import UserNotifications
 
@@ -23,22 +24,17 @@ struct GNEventsApp: App {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        NewPosts.register()
         return true
     }
 
-    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        Task { await Push.shared.registered(deviceToken) }
-    }
-
-    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
-
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        if Push.postId(notification.request.content.userInfo) != nil { Task { @MainActor in await Store.shared.refresh() } }
+        if NewPosts.postId(notification.request.content.userInfo) != nil { Task { @MainActor in await Store.shared.refresh() } }
         return [.banner, .list, .sound]
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let id = Push.postId(response.notification.request.content.userInfo) else { return }
+        guard let id = NewPosts.postId(response.notification.request.content.userInfo) else { return }
         await MainActor.run {
             Task { await Store.shared.refresh(); Router.shared.open(post: id) }
         }

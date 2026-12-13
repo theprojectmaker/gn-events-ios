@@ -93,6 +93,7 @@ final class Store {
             posts = list
             online = true
             if let d = try? JSONEncoder().encode(list.filter { !$0.isPending }) { try? d.write(to: feedFile) }
+            NewPosts.seen(list.filter { !$0.isPending }) // what you can see here needs no notification
         } catch {
             online = false
         }

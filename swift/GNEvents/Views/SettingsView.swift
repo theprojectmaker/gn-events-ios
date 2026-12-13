@@ -87,9 +87,9 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("New posts", isOn: Binding(get: { local.newPosts }, set: { on in Task {
-                        if !(await Push.shared.set(on)) { local.newPosts = false; Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to hear about new posts.") }
+                        if !(await NewPosts.set(on)) { local.newPosts = false; Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to hear about new posts.") }
                     } }))
-                } header: { Text("Notifications") } footer: { Text("A notification with the flyer for every new event and announcement. Press and hold it to see the whole post.") }
+                } header: { Text("Notifications") } footer: { Text("A notification with the flyer for each new event and announcement. Your phone checks for new posts every so often, so one can arrive a little after it is posted. Press and hold it to see the flyer big.") }
 
                 Section {
                     Toggle("Candle lighting", isOn: Binding(get: { local.candles }, set: { on in Task {
