@@ -20,6 +20,10 @@ struct SiddurView: View {
                     .environment(\.layoutDirection, .rightToLeft)
 
                     Text("תפילות").font(.he(15, bold: true)).foregroundStyle(Color.sub).padding(.top, 8)
+                    if holyDay {
+                        Text("The Shabbat and Yom Tov prayers aren't in the Siddur yet. These are the weekday prayers.")
+                            .font(.footnote).foregroundStyle(Color.coral).multilineTextAlignment(.trailing)
+                    }
                     if let book {
                         VStack(spacing: 0) {
                             ForEach(Array(menu(book).enumerated()), id: \.element.id) { i, s in
@@ -27,7 +31,7 @@ struct SiddurView: View {
                                     HStack {
                                         Image(systemName: "chevron.left").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
                                         Spacer()
-                                        if i == 0 { Text("עכשיו").font(.he(12, bold: true)).foregroundStyle(.black).padding(.horizontal, 8).padding(.vertical, 2).background(Color.teal, in: .capsule) }
+                                        if i == 0 && !holyDay { Text("עכשיו").font(.he(12, bold: true)).foregroundStyle(.black).padding(.horizontal, 8).padding(.vertical, 2).background(Color.teal, in: .capsule) }
                                         VStack(alignment: .trailing, spacing: 0) {
                                             Text(serviceName(s.id, local.nusach, fallback: s.label).he).font(.he(20, bold: i == 0)).foregroundStyle(Color.ink)
                                             Text(serviceName(s.id, local.nusach, fallback: s.label).en).font(.caption).foregroundStyle(Color.sub)
@@ -94,17 +98,40 @@ struct SiddurView: View {
 
     /// The prayer for now first; Hallel only when it is said, Chanukah candles only in season,
     /// the bedtime Shema only at night.
+    /// Shabbat or Yom Tov: the Siddur only has weekday prayers so far, so nothing is put first as "now".
+    private var holyDay: Bool {
+        let iso = Day.iso()
+        if Day.weekday(iso) == 6 { return true }
+        guard let y = Schedule.zmanim(iso)?.yomTov, !y.contains("Erev") else { return false }
+        return Rx.test("^(Pesach|Shavuos|Succos|Shemini|Simchas|Rosh Hashana|Yom Kippur)", y) && !y.contains("Sheni")
+    }
+
+    /// The prayer for now first; Hallel only when it is said, Chanukah candles only in season,
+    /// the bedtime Shema only at night, Musaf right after Shacharit on Rosh Chodesh and Chol Hamoed.
     private func menu(_ b: Book) -> [Service] {
         let now = Prayer.current()
-        let list = b.services.filter { s in
+        let iso = Day.iso()
+        let z = Schedule.zmanim(iso)
+        let weekday = Day.weekday(iso) != 6
+        let cholHamoed = Rx.test("^(Chol Hamoed|Hoshana)", z?.yomTov ?? "")
+        var list = b.services.filter { s in
             switch s.id {
             case "hallel": return Prayer.hallelToday()
             case "chanukah": return Prayer.chanukahCandlesNow()
             case "bedtime": return now == "arvit"
+            case "musaf": return weekday && z?.roshChodesh == true && !cholHamoed
+            case "musafmoed": return weekday && cholHamoed
             default: return true
             }
         }
-        return list.filter { $0.id == now } + list.filter { $0.id != now }
+        // Musaf goes straight after Shacharit.
+        if let m = list.firstIndex(where: { $0.id.hasPrefix("musaf") }), let sh = list.firstIndex(where: { $0.id == "shacharit" }) {
+            let musaf = list.remove(at: m)
+            list.insert(musaf, at: sh + 1)
+        }
+        if holyDay { return list }
+        let first = list.filter { $0.id == now || (now == "shacharit" && $0.id.hasPrefix("musaf")) }
+        return first + list.filter { !first.contains($0) }
     }
 }
 

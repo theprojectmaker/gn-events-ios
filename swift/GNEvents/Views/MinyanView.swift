@@ -109,6 +109,11 @@ struct MinyanView: View {
                 } else {
                     // On today, minyanim that already happened fold away behind one button.
                     let earlier = isToday ? rows.filter { $0.at <= now }.count : 0
+                    if view == .shacharit && Prayer.musaf(picked) {
+                        Text("Shacharit and Musaf\(Day.weekday(picked) == 6 ? " · Shabbat" : "")")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Color.teal)
+                            .frame(maxWidth: .infinity).padding(.top, 12)
+                    }
                     VStack(spacing: 8) {
                         if earlier > 0 {
                             Button { withAnimation(.snappy) { showPast.toggle() } } label: {

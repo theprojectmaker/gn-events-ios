@@ -26,7 +26,7 @@ enum Nusach {
 let heService: [String: String] = [
     "shacharit": "שחרית", "mincha": "מנחה", "arvit": "מעריב", "bentching": "ברכת המזון", "berachot": "ברכות",
     "bedtime": "קריאת שמע שעל המיטה", "hallel": "הלל", "chanukah": "הדלקת נרות חנוכה", "bracha": "ברכה מעין שלוש",
-    "derech": "תפילת הדרך",
+    "derech": "תפילת הדרך", "musaf": "מוסף לראש חודש", "musafmoed": "מוסף לחול המועד",
 ]
 
 /// A prayer's Hebrew and English name in this nusach: Edot HaMizrach says Arvit (ערבית), the others Maariv (מעריב).
@@ -62,16 +62,25 @@ final class Books {
 
     func cached(_ n: String) -> Book? { mem[n] }
 
+    /// A saved copy if there is one, otherwise a download from the repo, kept for next time.
+    private static func fetch(_ path: String, to f: URL) async -> Book? {
+        if let d = try? Data(contentsOf: f), let b = try? JSONDecoder().decode(Book.self, from: d), !b.services.isEmpty { return b }
+        let url = URL(string: "https://raw.githubusercontent.com/theprojectmaker/gn-events-ios/main/data/siddur/\(path)")!
+        guard let (d, r) = try? await URLSession.shared.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200,
+              let b = try? JSONDecoder().decode(Book.self, from: d), !b.services.isEmpty else { return nil }
+        try? d.write(to: f)
+        return b
+    }
+
     func load(_ n: String) async -> Book? {
         if let b = mem[n] { return b }
         if let t = loading[n] { return await t.value }
         let f = file(n)
+        let extra = file("musaf-\(n)")
         let t = Task<Book?, Never> {
-            if let d = try? Data(contentsOf: f), let b = try? JSONDecoder().decode(Book.self, from: d), !b.services.isEmpty { return b }
-            let url = URL(string: "https://raw.githubusercontent.com/theprojectmaker/gn-events-ios/main/data/siddur/\(n).json")!
-            guard let (d, r) = try? await URLSession.shared.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200,
-                  let b = try? JSONDecoder().decode(Book.self, from: d), !b.services.isEmpty else { return nil }
-            try? d.write(to: f)
+            guard var b = await Self.fetch("\(n).json", to: f) else { return nil }
+            // Musaf for Rosh Chodesh and Chol Hamoed is a separate file; the Siddur works without it.
+            if let m = await Self.fetch("musaf/\(n).json", to: extra) { b.services += m.services }
             return b
         }
         loading[n] = t

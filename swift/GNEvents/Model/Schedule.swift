@@ -33,7 +33,8 @@ struct Minyan: Codable, Hashable {
         return .shacharit
     }
     /// The shul's own name for it (Arvit or Maariv, Shacharit or Shacharis): they are kept as written.
-    var prayer: String { type }
+    /// On days with Musaf, the morning minyan says it too.
+    var prayer: String { kind == .shacharit && Prayer.musaf(Day.iso(at)) ? "\(type) & Musaf" : type }
     /// For "Mincha/Arvit": the evening prayer's own word, after the slash.
     var evening: String? {
         guard kind == .mincha, let i = type.firstIndex(of: "/") else { return nil }
@@ -166,6 +167,15 @@ enum Prayer {
         if z.roshChodesh == true { return true }
         guard let y = z.yomTov else { return false }
         return Rx.test("^(Chanukah|Pesach|Chol Hamoed|Shavuos|Succos|Hoshana Rabbah|Shemini|Simchas)", y) && !y.contains("Sheni")
+    }
+
+    /// Days Musaf is said after Shacharit: Shabbat, Rosh Chodesh, Yom Tov and Chol Hamoed.
+    static func musaf(_ iso: String) -> Bool {
+        if Day.weekday(iso) == 6 { return true }
+        guard let z = Schedule.zmanim(iso) else { return false }
+        if z.roshChodesh == true { return true }
+        guard let y = z.yomTov, !y.contains("Erev") else { return false }
+        return Rx.test("^(Pesach|Shavuos|Succos|Shemini|Simchas|Chol Hamoed|Hoshana|Rosh Hashana|Yom Kippur)", y) && !y.contains("Sheni")
     }
 
     /// Candles are lit at night, so after sunset it is already tomorrow's Chanukah day.
