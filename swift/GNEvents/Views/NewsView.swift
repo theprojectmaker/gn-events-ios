@@ -33,6 +33,7 @@ struct NewsView: View {
                                 Text(p.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.sub).lineLimit(1)
                             }
                         }
+                        .listRowBackground(Color.card)
                     }
                 } header: { Eyebrow(text: "Past events") }
             }
@@ -47,7 +48,7 @@ struct NewsView: View {
             }
         }
         .refreshable { await store.refresh() }
-        .navigationTitle("Announcements")
+        .navigationTitle("News")
         .toolbar { SettingsButton() }
         .onAppear {
             if since == nil { since = local.seenAt }
@@ -76,6 +77,7 @@ struct NewsView: View {
             }
             .padding(.vertical, 4)
         }
+        .listRowBackground(Color.card)
     }
 }
 

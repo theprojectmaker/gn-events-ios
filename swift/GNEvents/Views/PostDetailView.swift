@@ -62,16 +62,10 @@ struct PostDetailView: View {
                     Link(destination: u) { Label("More info", systemImage: "safari") }.font(.headline)
                 }
 
-                HStack(spacing: 10) {
-                    if p.isEvent, p.date != nil {
-                        Button { addEvent = calendarEvent(p) } label: { Label("Add to calendar", systemImage: "calendar.badge.plus") }
-                    }
-                    Button { withAnimation { local.toggleSaved(p.id) } } label: { Label(saved ? "Saved" : "Save", systemImage: saved ? "bookmark.fill" : "bookmark") }
-                        .sensoryFeedback(.success, trigger: saved)
-                    ShareLink(item: shareText(p)) { Label("Share", systemImage: "square.and.arrow.up") }
+                if p.isEvent, p.date != nil {
+                    Button { addEvent = calendarEvent(p) } label: { Label("Add to calendar", systemImage: "calendar.badge.plus").frame(maxWidth: .infinity) }
+                        .buttonStyle(.bordered).controlSize(.large).font(.subheadline.weight(.semibold))
                 }
-                .buttonStyle(.bordered)
-                .font(.subheadline.weight(.semibold))
 
                 Text("Posted \(Day.fmt(Day.stamp(p.createdAt), "MMMMd"))").font(.caption).foregroundStyle(Color.sub)
 
@@ -90,6 +84,14 @@ struct PostDetailView: View {
             }
             .padding(16)
             .padding(.bottom, 20)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { withAnimation { local.toggleSaved(p.id) } } label: { Image(systemName: saved ? "bookmark.fill" : "bookmark") }
+                    .accessibilityLabel(saved ? "Saved" : "Save")
+                    .sensoryFeedback(.success, trigger: saved)
+                ShareLink(item: shareText(p)) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share")
+            }
         }
         .confirmationDialog("Delete this post for everyone?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {

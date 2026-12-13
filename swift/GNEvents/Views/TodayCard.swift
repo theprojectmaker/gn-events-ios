@@ -10,8 +10,9 @@ struct TodayCard: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             content(ctx.date)
+                // Reload when the day changes, or when the last minyan in the list has passed.
+                .task(id: "\(Day.iso(ctx.date))|\(day.contains { $0.at > ctx.date })") { day = await Site.upcoming().list }
         }
-        .task { day = await Site.upcoming().list }
     }
 
     @ViewBuilder private func content(_ now: Date) -> some View {
@@ -40,15 +41,17 @@ struct TodayCard: View {
 
             if let next {
                 Button { router.tab = .minyan } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Eyebrow(text: (mine != nil ? "Next at your shul" : "Next minyan") + (Day.iso(next.at) != iso ? " · tomorrow" : ""))
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Eyebrow(text: (mine != nil ? "Next at your shul" : "Next minyan") + (Day.iso(next.at) != iso ? " · tomorrow" : ""))
                             Text("\(next.prayer) · \(next.time)").font(.system(size: 17, weight: .bold)).foregroundStyle(Color.teal).lineLimit(1)
                             Text(next.shul).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
                         }
                         Spacer(minLength: 0)
                         Text(until(next.at, from: now)).font(.footnote.weight(.bold)).foregroundStyle(Color.teal)
                             .padding(.horizontal, 12).padding(.vertical, 6).background(.black, in: .capsule)
+                    }
                     }
                     .contentShape(.rect)
                 }
@@ -84,8 +87,8 @@ struct TodayCard: View {
                 .overlay(alignment: .top) { if !late { Rectangle().fill(Color.line).frame(height: 0.5) } }
                 .padding(.top, late ? 0 : 14)
 
-                Button("All \(z.times.count) zmanim for today") {
-                    router.zmanimRequested = true
+                Button("All \(tz.times.count) zmanim for \(late ? "tomorrow" : "today")") {
+                    router.zmanimRequested = late ? Day.add(iso, 1) : iso
                     router.tab = .minyan
                 }
                 .font(.subheadline.weight(.bold))

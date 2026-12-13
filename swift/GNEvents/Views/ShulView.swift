@@ -72,11 +72,14 @@ struct ShulView: View {
                     Text((day ?? []).isEmpty ? "Can't load this day right now." : "No minyanim listed here this day.")
                         .font(.subheadline).foregroundStyle(Color.sub).frame(maxWidth: .infinity).padding(.top, 20)
                 } else {
-                    VStack(spacing: 8) {
-                        ForEach(Array(list.enumerated()), id: \.offset) { _, m in
+                    VStack(spacing: 0) {
+                        ForEach(Array(list.enumerated()), id: \.offset) { i, m in
                             MinyanRow(m: m, hot: m == next, past: m.at <= now, showUntil: false, now: now, showShul: false) { acting = m }
+                                .overlay(alignment: .top) { if i > 0 && m != next && list[i - 1] != next { Rectangle().fill(Color.line).frame(height: 0.5).padding(.leading, 18) } }
                         }
                     }
+                    .padding(4)
+                    .card()
                 }
                 Text("From gnzmanim.com · tap a minyan for a reminder").font(.caption).foregroundStyle(Color.sub).frame(maxWidth: .infinity)
             }

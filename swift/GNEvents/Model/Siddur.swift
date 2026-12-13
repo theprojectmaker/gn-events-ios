@@ -29,6 +29,12 @@ let heService: [String: String] = [
     "derech": "תפילת הדרך",
 ]
 
+/// A prayer's Hebrew and English name in this nusach: Edot HaMizrach says Arvit (ערבית), the others Maariv (מעריב).
+func serviceName(_ id: String, _ nusach: String, fallback: String) -> (he: String, en: String) {
+    if id == "arvit" { return nusach == "edot" ? ("ערבית", "Arvit") : ("מעריב", "Maariv") }
+    return (heService[id] ?? fallback, fallback)
+}
+
 /// Hebrew numerals: 1 → א׳, 15 → ט״ו
 func heNum(_ value: Int) -> String {
     let l1 = ["", "א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט"], l10 = ["", "י", "כ", "ל", "מ", "נ", "ס", "ע", "פ", "צ"], l100 = ["", "ק", "ר", "ש", "ת"]

@@ -13,11 +13,12 @@ struct MinyanView: View {
     @State private var next: (list: [Minyan], tomorrow: Bool) = ([], false)
     @State private var onlyMine = false
     @State private var showPast = false
+    @State private var chose = false
     @State private var tick = 0
     @State private var acting: Minyan?
 
     enum Seg: String, CaseIterable { case shacharit, mincha, arvit, zmanim
-        var label: String { ["shacharit": "Shacharit", "mincha": "Mincha", "arvit": "Maariv", "zmanim": "Zmanim"][rawValue]! }
+        var label: String { ["shacharit": "Shacharit", "mincha": "Mincha", "arvit": "Arvit", "zmanim": "Zmanim"][rawValue]! }
     }
 
     var body: some View {
@@ -34,9 +35,13 @@ struct MinyanView: View {
             day = mm.list; dayLive = mm.live
             zmanim = zz.list; zLive = zz.live
         }
-        .task(id: tick) { next = await Site.upcoming() }
+        .task(id: tick) {
+            next = await Site.upcoming()
+            // Until you pick a list yourself, show the prayer the next minyan is for.
+            if !chose, let k = next.list.first(where: { $0.at > Date() })?.kind, let seg = Seg(rawValue: k.rawValue), view != .zmanim { view = seg }
+        }
         .onChange(of: router.zmanimRequested, initial: true) { _, on in
-            if on { view = .zmanim; picked = Day.iso(); router.zmanimRequested = false }
+            if let on { view = .zmanim; picked = on; router.zmanimRequested = nil }
         }
         .confirmationDialog(acting?.shul ?? "", isPresented: Binding(get: { acting != nil }, set: { if !$0 { acting = nil } }), titleVisibility: .visible, presenting: acting) { m in
             MinyanActions(m: m)
@@ -50,7 +55,8 @@ struct MinyanView: View {
         let isToday = picked == days[0]
         let mineOn = onlyMine && !local.myShuls.isEmpty
         let hero = next.list.first { $0.at > now && (!mineOn || local.isMine($0.shul)) }
-        let rows = (day ?? []).filter { view != .zmanim && $0.kind.rawValue == view.rawValue && (!mineOn || local.isMine($0.shul)) }
+        let all = view == .arvit ? Minyan.evening(day ?? [], on: picked) : (day ?? []).filter { $0.kind.rawValue == view.rawValue }
+        let rows = view == .zmanim ? [] : all.filter { !mineOn || local.isMine($0.shul) }
         let hot = isToday ? rows.first { $0.at > now } : nil
 
         ScrollView {
@@ -78,7 +84,7 @@ struct MinyanView: View {
                     }
                 }
 
-                Picker("Show", selection: $view) {
+                Picker("Show", selection: Binding(get: { view }, set: { view = $0; chose = true })) {
                     ForEach(Seg.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -112,10 +118,16 @@ struct MinyanView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        ForEach(Array(rows.enumerated()), id: \.offset) { _, m in
-                            if showPast || !isToday || m.at > now {
-                                MinyanRow(m: m, hot: m == hot, past: m.at <= now, showUntil: isToday, now: now) { acting = m }
+                        let shown = rows.filter { showPast || !isToday || $0.at > now }
+                        if !shown.isEmpty {
+                            VStack(spacing: 0) {
+                                ForEach(Array(shown.enumerated()), id: \.offset) { i, m in
+                                    MinyanRow(m: m, hot: m == hot, past: m.at <= now, showUntil: isToday, now: now) { acting = m }
+                                        .overlay(alignment: .top) { if i > 0 && m != hot && shown[i - 1] != hot { Rectangle().fill(Color.line).frame(height: 0.5).padding(.leading, 18) } }
+                                }
                             }
+                            .padding(4)
+                            .card()
                         }
                         if earlier == rows.count && !showPast {
                             Text("No more \(view.label) today.").font(.subheadline).foregroundStyle(Color.sub).padding(.top, 10)
@@ -183,16 +195,19 @@ struct MinyanRow: View {
                     } else {
                         Text(m.prayer)
                     }
-                    if !m.detail.isEmpty { Text(m.detail).font(.caption).foregroundStyle(hot ? Color(hex: 0x2A6670) : Color.sub) }
+                    // "Then Arvit", unless the shul already gives its own Arvit time in the detail.
+                    let then = showShul && !m.detail.lowercased().contains((m.evening ?? "").lowercased()) ? m.evening.map { "Then \($0)" } : nil
+                    let sub = ([then] + [m.detail.nilIfEmpty]).compactMap { $0 }.joined(separator: " · ")
+                    if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(hot ? Color(hex: 0x2A6670) : Color.sub) }
                 }
                 .font(.body.weight(.semibold))
                 .foregroundStyle(hot ? .black : Color.ink)
                 Spacer(minLength: 0)
                 if reminders.ids.contains(m.reminderId) { Image(systemName: "bell.fill").font(.caption).foregroundStyle(hot ? .black : Color.teal) }
-                if !past && showUntil { Text(until(m.at, from: now)).font(.caption.weight(.semibold)).foregroundStyle(hot ? Color(hex: 0x2A6670) : Color.sub) }
+                if !past && showUntil && m.at.timeIntervalSince(now) < 3 * 3600 { Text(until(m.at, from: now)).font(.caption.weight(.semibold)).foregroundStyle(hot ? Color(hex: 0x2A6670) : Color.sub) }
             }
-            .padding(.horizontal, 18).padding(.vertical, 14)
-            .background(hot ? Color.teal : Color.card, in: .rect(cornerRadius: 22))
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .background(hot ? Color.teal : Color.clear, in: .rect(cornerRadius: 18, style: .continuous))
             .opacity(past ? 0.4 : 1)
             .contentShape(.rect)
         }

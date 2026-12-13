@@ -24,14 +24,38 @@ struct Minyan: Codable, Hashable {
 
     enum Kind: String, CaseIterable { case shacharit, mincha, arvit }
 
-    /// Which list a row goes in. The site's "Mincha/Arvit" rows are Maariv, not a prayer of their own.
+    /// Which list a row goes in. A "Mincha/Arvit" row is a Mincha minyan (its time is when Mincha
+    /// starts) that goes straight on to Arvit, so it belongs with Mincha.
     var kind: Kind {
         let t = type.lowercased()
-        if Rx.test("arvit|maariv|maarev", t) { return .arvit }
         if t.contains("mincha") { return .mincha }
+        if Rx.test("arvit|maariv|maarev", t) { return .arvit }
         return .shacharit
     }
-    var prayer: String { ["shacharit": "Shacharit", "mincha": "Mincha", "arvit": "Maariv"][kind.rawValue]! }
+    /// The shul's own name for it (Arvit or Maariv, Shacharit or Shacharis): they are kept as written.
+    var prayer: String { type }
+    /// For "Mincha/Arvit": the evening prayer's own word, after the slash.
+    var evening: String? {
+        guard kind == .mincha, let i = type.firstIndex(of: "/") else { return nil }
+        return String(type[type.index(after: i)...]).trimmed.nilIfEmpty
+    }
+
+    /// The evening list: Arvit/Maariv minyanim, plus the one that follows each Mincha/Arvit minyan,
+    /// at its own time when the shul gives one ("Arvit 4:35 PM"), or else right after Mincha.
+    static func evening(_ list: [Minyan], on iso: String) -> [Minyan] {
+        var out = list.filter { $0.kind == .arvit }
+        for m in list {
+            guard let word = m.evening else { continue }
+            if let t = Rx.first(#"(?:arvit|maariv)\s+(\d{1,2}:\d{2}\s*[AP]M)"#, in: m.detail, options: .caseInsensitive) {
+                let rest = Rx.replace(#"(?i)(?:arvit|maariv)\s+\d{1,2}:\d{2}\s*[AP]M[,;·\s]*"#, in: m.detail, with: "").trimmed
+                out.append(Minyan(type: word, color: m.color, shul: m.shul, time: t[1].uppercased(), detail: rest, at: Site.at(iso, t[1].uppercased())))
+            } else {
+                out.append(Minyan(type: word, color: m.color, shul: m.shul, time: m.time,
+                                  detail: (["Right after Mincha"] + [m.detail].filter { !$0.isEmpty }).joined(separator: " · "), at: m.at))
+            }
+        }
+        return out.sorted { $0.at < $1.at }
+    }
     var reminderId: String { "minyan-\(Int(at.timeIntervalSince1970 * 1000))-\(String(shul.filter { $0.isLetter || $0.isNumber }.prefix(24)))" }
     var timeParts: (String, String) {
         let p = time.split(separator: " ")

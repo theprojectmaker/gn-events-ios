@@ -29,8 +29,8 @@ struct SiddurView: View {
                                         Spacer()
                                         if i == 0 { Text("עכשיו").font(.he(12, bold: true)).foregroundStyle(.black).padding(.horizontal, 8).padding(.vertical, 2).background(Color.teal, in: .capsule) }
                                         VStack(alignment: .trailing, spacing: 0) {
-                                            Text(heService[s.id] ?? s.label).font(.he(20, bold: i == 0)).foregroundStyle(Color.ink)
-                                            Text(s.label).font(.caption).foregroundStyle(Color.sub)
+                                            Text(serviceName(s.id, local.nusach, fallback: s.label).he).font(.he(20, bold: i == 0)).foregroundStyle(Color.ink)
+                                            Text(serviceName(s.id, local.nusach, fallback: s.label).en).font(.caption).foregroundStyle(Color.sub)
                                         }
                                     }
                                     .padding(.horizontal, 18).padding(.vertical, 11)
@@ -159,7 +159,7 @@ struct Reader: View {
         }
         .background(Color.bg)
         .environment(\.layoutDirection, .rightToLeft)
-        .navigationTitle(heService[service.id] ?? service.label)
+        .navigationTitle(serviceName(service.id, nusach, fallback: service.label).he)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { contents = true } label: { Label("תוכן", systemImage: "list.bullet") } } }
         .toolbar(.hidden, for: .tabBar)
@@ -183,7 +183,7 @@ struct Reader: View {
     private func build() -> [Item] {
         var out: [Item] = []
         let note = Occasions.note(service.id)
-        out.append(Item(id: 0, kind: .title(big: true, minor: false, sub: note.nilIfEmpty), text: AttributedString(heService[service.id] ?? service.label), dim: false, part: -1))
+        out.append(Item(id: 0, kind: .title(big: true, minor: false, sub: note.nilIfEmpty), text: AttributedString(serviceName(service.id, nusach, fallback: service.label).he), dim: false, part: -1))
         for (pi, p) in service.parts.enumerated() {
             let pm = marks?[safe: pi]
             let off = pm?.part == false

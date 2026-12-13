@@ -44,7 +44,7 @@ final class Router {
     var settings = false
     var addPost: AddRequest?
     /// One-time requests from elsewhere in the app; the tab that handles one clears it.
-    var zmanimRequested = false   // Home's "All zmanim" was tapped
+    var zmanimRequested: String?  // Home's "All zmanim" was tapped: the day to show
     var mishnahRequested = false  // the Mishnah banner was tapped
 
     struct AddRequest: Identifiable { let id = UUID(); var editId: String? }

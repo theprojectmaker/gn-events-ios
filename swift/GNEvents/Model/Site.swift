@@ -119,14 +119,15 @@ enum Site {
     /// Every zman for a day; `live` says whether it came from the site just now.
     static func zmanim(_ iso: String) async -> (list: [Zman], live: Bool) {
         guard days().contains(iso) else { return (bundledZmanim(iso), false) }
-        let path = iso == Day.iso() ? "/zmanim" : "/zmanim/\(iso)"
+        // Always the dated page: just after midnight the undated "today" page still shows yesterday.
+        let path = "/zmanim/\(iso)"
         return await cached("z.\(iso)", fetch: { parseZmanim(try await html(path), iso) }, ok: { $0.count > 8 }, fallback: { bundledZmanim(iso) })
     }
 
     /// Every minyan at every shul for a day.
     static func minyanim(_ iso: String) async -> (list: [Minyan], live: Bool) {
         guard days().contains(iso) else { return ([], false) }
-        let path = iso == Day.iso() ? "/calendar" : "/calendar/\(iso)"
+        let path = "/calendar/\(iso)"
         return await cached("m.\(iso)", fetch: { parseMinyanim(try await html(path), iso) }, ok: { !$0.isEmpty }, fallback: { Schedule.minyanim(on: iso) ?? [] })
     }
 
