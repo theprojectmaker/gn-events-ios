@@ -20,6 +20,18 @@ struct ShulView: View {
         }
     }
 
+    /// One tap to the next day in the strip, instead of hunting for one.
+    @ViewBuilder private func nextDayButton(_ days: [String]) -> some View {
+        if let i = days.firstIndex(of: picked), i + 1 < days.count {
+            let nextDay = days[i + 1]
+            Button { withAnimation { picked = nextDay } } label: {
+                Label("See \(i == 0 ? "tomorrow" : Day.fmt(Day.date(nextDay), "EEEE"))", systemImage: "arrow.right")
+                    .font(.subheadline.weight(.bold))
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
     @ViewBuilder private func content(_ place: Place, _ now: Date) -> some View {
         let days = Site.days(now)
         let list = (day ?? []).filter { $0.shul.lowercased() == place.name.lowercased() }
@@ -46,6 +58,7 @@ struct ShulView: View {
                     .font(.subheadline.weight(.bold))
                     .padding(.top, 10)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
                 .card()
 
@@ -65,8 +78,12 @@ struct ShulView: View {
                 if day == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
                 } else if list.isEmpty {
-                    Text((day ?? []).isEmpty ? "Can't load this day right now." : "No minyanim listed here this day.")
-                        .font(.subheadline).foregroundStyle(Color.sub).frame(maxWidth: .infinity).padding(.top, 20)
+                    VStack(spacing: 12) {
+                        Text((day ?? []).isEmpty ? "Can't load this day right now." : "No minyanim listed here this day.")
+                            .font(.subheadline).foregroundStyle(Color.sub)
+                        nextDayButton(days)
+                    }
+                    .frame(maxWidth: .infinity).padding(.top, 20)
                 } else {
                     VStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.offset) { i, m in
@@ -76,6 +93,8 @@ struct ShulView: View {
                     }
                     .padding(4)
                     .card()
+                    // Everything here today is over: offer tomorrow.
+                    if picked == days[0], next == nil { nextDayButton(days).frame(maxWidth: .infinity) }
                 }
                 Text("From gnzmanim.com · tap a minyan for a reminder").font(.caption).foregroundStyle(Color.sub).frame(maxWidth: .infinity)
             }
