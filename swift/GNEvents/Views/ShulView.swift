@@ -7,7 +7,6 @@ struct ShulView: View {
     @Environment(\.openURL) private var openURL
     @State private var picked = Day.iso()
     @State private var day: [Minyan]?
-    @State private var acting: Minyan?
 
     var body: some View {
         if let place = Schedule.place(slug: slug) {
@@ -16,9 +15,6 @@ struct ShulView: View {
                 .navigationTitle(place.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .task(id: picked) { day = nil; day = await Site.minyanim(picked).list }
-                .confirmationDialog(acting.map { "\($0.prayer) · \($0.time)" } ?? "", isPresented: Binding(get: { acting != nil }, set: { if !$0 { acting = nil } }), titleVisibility: .visible, presenting: acting) { m in
-                    MinyanActions(m: m, showShul: false)
-                } message: { m in Text(m.detail.isEmpty ? place.name : m.detail) }
         } else {
             ContentUnavailableView("This shul isn't on gnzmanim.com anymore.", systemImage: "building.columns")
         }
@@ -74,7 +70,7 @@ struct ShulView: View {
                 } else {
                     VStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.offset) { i, m in
-                            MinyanRow(m: m, hot: m == next, past: m.at <= now, showUntil: false, now: now, showShul: false) { acting = m }
+                            MinyanRow(m: m, hot: m == next, past: m.at <= now, showUntil: false, now: now, showShul: false)
                                 .overlay(alignment: .top) { if i > 0 && m != next && list[i - 1] != next { Rectangle().fill(Color.line).frame(height: 0.5).padding(.leading, 18) } }
                         }
                     }

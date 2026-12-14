@@ -15,7 +15,6 @@ struct MinyanView: View {
     @State private var showPast = false
     @State private var chose = false
     @State private var tick = 0
-    @State private var acting: Minyan?
 
     enum Seg: String, CaseIterable { case shacharit, mincha, arvit, zmanim
         var label: String { ["shacharit": "Shacharit", "mincha": "Mincha", "arvit": "Arvit", "zmanim": "Zmanim"][rawValue]! }
@@ -44,11 +43,6 @@ struct MinyanView: View {
         }
         .onChange(of: router.minyanRequested, initial: true) { _, on in
             if let on { picked = on; if view == .zmanim { view = .shacharit }; router.minyanRequested = nil }
-        }
-        .confirmationDialog(acting?.shul ?? "", isPresented: Binding(get: { acting != nil }, set: { if !$0 { acting = nil } }), titleVisibility: .visible, presenting: acting) { m in
-            MinyanActions(m: m)
-        } message: { m in
-            Text([Schedule.place(named: m.shul)?.address, "\(m.prayer) · \(m.time)\(m.detail.isEmpty ? "" : " · \(m.detail)")"].compactMap { $0 }.joined(separator: "\n"))
         }
     }
 
@@ -129,7 +123,7 @@ struct MinyanView: View {
                         if !shown.isEmpty {
                             VStack(spacing: 0) {
                                 ForEach(Array(shown.enumerated()), id: \.offset) { i, m in
-                                    MinyanRow(m: m, hot: m == hot, past: m.at <= now, showUntil: isToday, now: now) { acting = m }
+                                    MinyanRow(m: m, hot: m == hot, past: m.at <= now, showUntil: isToday, now: now)
                                         .overlay(alignment: .top) { if i > 0 && m != hot && shown[i - 1] != hot { Rectangle().fill(Color.line).frame(height: 0.5).padding(.leading, 18) } }
                                 }
                             }
@@ -185,20 +179,22 @@ struct MinyanRow: View {
     var showUntil = true
     var now = Date()
     var showShul = true
-    let tap: () -> Void
+    /// The menu opens from the row itself, so on iPhone it sits next to the minyan you tapped.
+    @State private var asking = false
     @Environment(Local.self) private var local
     @Environment(Reminders.self) private var reminders
 
     var body: some View {
-        Button(action: tap) {
+        Button { asking = true } label: {
             HStack(spacing: 14) {
                 let (t, ap) = m.timeParts
                 (Text(t).font(.system(size: 16, weight: .bold)).foregroundColor(hot ? .black : .teal)
                     + Text(" \(ap)").font(.caption2.weight(.bold)).foregroundColor(hot ? Color(hex: 0x2A6670) : .sub))
-                    .frame(width: 92, alignment: .leading)
+                    .frame(width: 84, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
                     if showShul {
-                        (local.isMine(m.shul) ? Text("★ ") : Text("")) + Text(m.shul)
+                        ((local.isMine(m.shul) ? Text("★ ") : Text("")) + Text(m.shul))
+                            .lineLimit(1).minimumScaleFactor(0.8)
                     } else {
                         Text(m.prayer)
                     }
@@ -211,7 +207,7 @@ struct MinyanRow: View {
                 .foregroundStyle(hot ? .black : Color.ink)
                 Spacer(minLength: 0)
                 if reminders.ids.contains(m.reminderId) { Image(systemName: "bell.fill").font(.caption).foregroundStyle(hot ? .black : Color.teal) }
-                if !past && showUntil && m.at.timeIntervalSince(now) < 3 * 3600 { Text(until(m.at, from: now)).font(.caption.weight(.semibold)).foregroundStyle(hot ? Color(hex: 0x2A6670) : Color.sub) }
+                if !past && showUntil && m.at.timeIntervalSince(now) < 3 * 3600 { Text(until(m.at, from: now)).font(.caption.weight(.semibold)).fixedSize().foregroundStyle(hot ? Color(hex: 0x2A6670) : Color.sub) }
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(hot ? Color.teal : Color.clear, in: .rect(cornerRadius: 18, style: .continuous))
@@ -219,6 +215,15 @@ struct MinyanRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .confirmationDialog(showShul ? m.shul : "\(m.prayer) · \(m.time)", isPresented: $asking, titleVisibility: .visible) {
+            MinyanActions(m: m, showShul: showShul)
+        } message: {
+            if showShul {
+                Text([Schedule.place(named: m.shul)?.address, "\(m.prayer) · \(m.time)\(m.detail.isEmpty ? "" : " · \(m.detail)")"].compactMap { $0 }.joined(separator: "\n"))
+            } else {
+                Text(m.detail.isEmpty ? m.shul : m.detail)
+            }
+        }
     }
 }
 
