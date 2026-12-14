@@ -141,16 +141,17 @@ struct Reader: View {
     @State private var items: [Item] = []
 
     struct Item: Identifiable {
-        enum Kind { case title(big: Bool, minor: Bool, sub: String?), line(note: Bool, english: Bool) }
+        enum Kind { case title(big: Bool, minor: Bool, sub: String?), line(note: Bool, english: Bool), choice([(label: String, text: AttributedString)]) }
         var id: Int
         var kind: Kind
         var text: AttributedString
         var mark: LineMark?
         var dim: Bool
         var part: Int
+        var raw: String? = nil
     }
 
-    private var key: String { "\(nusach).\(service.id).v3" }
+    private var key: String { "\(nusach).\(service.id).v4" }
 
     var body: some View {
         let size = local.readerSize
@@ -160,7 +161,9 @@ struct Reader: View {
                     ForEach(items) { row($0, size).id($0.id) }
                 }
                 .scrollTargetLayout()
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
                 .padding(.bottom, 80)
             }
             .scrollPosition(id: $spot, anchor: .top)
@@ -216,12 +219,39 @@ struct Reader: View {
                 out.append(Item(id: out.count, kind: .title(big: false, minor: false, sub: nil), text: AttributedString(head), dim: off, part: pi))
             }
             for (li, l) in p.lines.enumerated() {
+                let h = l.h.trimmingCharacters(in: .whitespaces)
+                if h.isEmpty || h == "*" { continue }
+                if h.hasPrefix("::: fork") {
+                    // "Say the words that fit what you ate": each choice with its small label.
+                    let body = Rx.replace(#"^::: fork\s*|\s*:::$"#, in: h, with: "")
+                    let opts: [(label: String, text: AttributedString)] = body.components(separatedBy: "---").compactMap { seg in
+                        let seg = seg.trimmingCharacters(in: .whitespaces)
+                        guard !seg.isEmpty else { return nil }
+                        let label = Rx.first(#"^"([^"]*)""#, in: seg)?[safe: 1] ?? ""
+                        let text = Rx.replace(#"^"[^"]*"\s*"[^"]*"\s*"#, in: seg, with: "")
+                        return (label, runs(text, note: false))
+                    }
+                    out.append(Item(id: out.count, kind: .choice(opts), text: "", dim: off, part: pi))
+                    continue
+                }
+                if h.hasPrefix("::: tail") {
+                    let t = Rx.replace(#"^::: tail\s*|\s*:::$"#, in: h, with: "")
+                    out.append(Item(id: out.count, kind: .line(note: false, english: false), text: runs(t, note: false),
+                                    mark: nil, dim: off, part: pi, raw: t))
+                    continue
+                }
+                // "> …" and "* …" are instructions to the reader, not words to say.
+                if h.hasPrefix(">") || (h.hasPrefix("*") && l.n != nil) {
+                    out.append(Item(id: out.count, kind: .line(note: true, english: false), text: runs(Rx.replace(#"^[>*]\s*"#, in: h, with: ""), note: true),
+                                    mark: off ? nil : pm?.lines[safe: li] ?? nil, dim: off, part: pi))
+                    continue
+                }
                 if Rx.test(Self.head, l.h) {
                     out.append(Item(id: out.count, kind: .title(big: false, minor: true, sub: nil), text: AttributedString(Rx.replace(Self.head, in: l.h, with: "")), dim: off, part: pi))
                 } else {
                     let english = !Rx.test("[\u{0590}-\u{05FF}]", l.h)
                     out.append(Item(id: out.count, kind: .line(note: l.n != nil, english: english), text: runs(l.h, note: l.n != nil),
-                                    mark: off ? nil : pm?.lines[safe: li] ?? nil, dim: off, part: pi))
+                                    mark: off ? nil : pm?.lines[safe: li] ?? nil, dim: off, part: pi, raw: l.n == nil && !english ? l.h : nil))
                 }
             }
         }
@@ -241,8 +271,9 @@ struct Reader: View {
             case "</small>": small = false
             default:
                 var a = AttributedString(Rx.replace("<[^>]+>", in: piece, with: ""))
-                if bold { a.inlinePresentationIntent = .stronglyEmphasized }
-                if small { a.foregroundColor = .sub; a.font = .he(local.readerSize * 0.72) }
+                if bold && !small { a.font = .he(local.readerSize * 1.1, bold: true) }
+                else if bold { a.inlinePresentationIntent = .stronglyEmphasized }
+                if small { a.foregroundColor = .sub; a.font = .he(local.readerSize * 0.68) }
                 out += a
             }
         }
@@ -260,17 +291,36 @@ struct Reader: View {
             .frame(maxWidth: .infinity)
             .padding(.top, big ? 30 : 22).padding(.bottom, 12)
             .opacity(i.dim ? 0.35 : 1)
+        case .choice(let opts):
+            // The reader runs right to left, so "leading" here is the right-hand side.
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(opts.enumerated()), id: \.offset) { n, o in
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !o.label.isEmpty { Text(o.label).font(.he(size * 0.6, bold: true)).foregroundStyle(Color.teal) }
+                        Text(o.text).font(.he(size)).foregroundStyle(Color.ink).lineSpacing(size * 0.3)
+                            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .overlay(alignment: .top) { if n > 0 { Rectangle().fill(Color.line).frame(height: 0.5) } }
+                }
+            }
+            .background(Color.card, in: .rect(cornerRadius: 16, style: .continuous))
+            .padding(.vertical, size * 0.35)
+            .opacity(i.dim ? 0.35 : 1)
         case .line(let note, let english):
             let hot = i.mark?.on == true
-            Text(i.text)
-                .font(note ? .system(size: size * 0.6, weight: hot ? .bold : .regular) : english ? .system(size: size * 0.75) : .he(size))
-                .italic(note && !hot)
+            Group {
+                if let raw = i.raw { Justified(html: raw, size: size) } else { Text(i.text) }
+            }
+                .font(note ? (english ? .system(size: size * 0.6, weight: hot ? .bold : .regular) : .he(size * 0.62, bold: hot)) : english ? .system(size: size * 0.75) : .he(size))
                 .foregroundStyle(note ? (hot ? Color.teal : Color.sub) : Color.ink)
-                .lineSpacing(note ? 2 : size * 0.4)
+                .lineSpacing(note ? 3 : size * 0.3)
                 .multilineTextAlignment(english ? .leading : .trailing)
                 .environment(\.layoutDirection, english ? .leftToRight : .rightToLeft)
-                .frame(maxWidth: .infinity, alignment: english ? .leading : .trailing)
-                .padding(.bottom, i.mark != nil && i.mark?.last == false ? 0 : 10)
+                // The reader runs right to left: "leading" is the right edge, where Hebrew lines start.
+                .frame(maxWidth: .infinity, alignment: english ? .trailing : .leading)
+                .padding(.top, note ? size * 0.25 : 0)
+                .padding(.bottom, i.mark != nil && i.mark?.last == false ? 0 : note ? size * 0.2 : size * 0.6)
                 .padding(.horizontal, hot ? 12 : 0)
                 .padding(.top, hot && i.mark?.first == true ? 8 : 0)
                 .background { if hot { MarkBox(first: i.mark!.first, last: i.mark!.last) } }
@@ -368,6 +418,70 @@ extension Rx {
             last = m.range.location + m.range.length
         }
         if last < ns.length { out.append(ns.substring(from: last)) }
+        return out
+    }
+}
+
+/// Prayer text set flush on both sides, like a printed siddur. SwiftUI's Text can't justify, so this is a
+/// UILabel. <b> opening words are a little bigger and bold, <small> is a smaller grey instruction.
+struct Justified: UIViewRepresentable {
+    let html: String
+    let size: CGFloat
+
+    func makeUIView(context: Context) -> UILabel {
+        let l = UILabel()
+        l.numberOfLines = 0
+        l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        l.semanticContentAttribute = .forceRightToLeft
+        return l
+    }
+
+    func updateUIView(_ l: UILabel, context: Context) {
+        l.attributedText = Self.text(html, size)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UILabel, context: Context) -> CGSize? {
+        let w = proposal.width ?? 360
+        guard let t = uiView.attributedText else { return CGSize(width: w, height: 0) }
+        let opts: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+        // A line short enough to fit takes only its own width, so the row can set it at the right edge.
+        let one = t.boundingRect(with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude), options: opts, context: nil)
+        if ceil(one.width) <= w { return CGSize(width: ceil(one.width), height: ceil(one.height)) }
+        let h = t.boundingRect(with: CGSize(width: w, height: .greatestFiniteMagnitude), options: opts, context: nil).height
+        return CGSize(width: w, height: ceil(h))
+    }
+
+    private static let cache = NSCache<NSString, NSAttributedString>()
+
+    static func text(_ html: String, _ size: CGFloat) -> NSAttributedString {
+        let key = "\(size)|\(html)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let para = NSMutableParagraphStyle()
+        para.alignment = .justified
+        para.baseWritingDirection = .rightToLeft
+        para.lineSpacing = size * 0.3
+        let font = UIFont(name: "NotoSerifHebrew-Medium", size: size) ?? .systemFont(ofSize: size)
+        let boldBig = UIFont(name: "NotoSerifHebrew-Bold", size: size * 1.1) ?? .boldSystemFont(ofSize: size * 1.1)
+        let smallFont = UIFont(name: "NotoSerifHebrew-Medium", size: size * 0.68) ?? .systemFont(ofSize: size * 0.68)
+        let smallBold = UIFont(name: "NotoSerifHebrew-Bold", size: size * 0.68) ?? .boldSystemFont(ofSize: size * 0.68)
+        let out = NSMutableAttributedString()
+        var bold = false, small = 0
+        for piece in Rx.split("(</?(?:b|small)>)", html) {
+            switch piece {
+            case "<b>": bold = true
+            case "</b>": bold = false
+            case "<small>": small += 1
+            case "</small>": small = max(0, small - 1)
+            default:
+                let t = Rx.replace("<[^>]+>", in: piece, with: "")
+                let f = small > 0 ? (bold ? smallBold : smallFont) : bold ? boldBig : font
+                out.append(NSAttributedString(string: t, attributes: [
+                    .font: f, .paragraphStyle: para,
+                    .foregroundColor: UIColor(small > 0 ? Color.sub : Color.ink),
+                ]))
+            }
+        }
+        cache.setObject(out, forKey: key)
         return out
     }
 }
