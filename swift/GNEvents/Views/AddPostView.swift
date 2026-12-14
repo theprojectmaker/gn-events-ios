@@ -12,6 +12,7 @@ struct AddPostView: View {
     @State private var photo: PhotosPickerItem?
     @State private var loaded = false
     @State private var previewing = false
+    @State private var restored = false
     @FocusState private var focus: Field?
 
     enum Field { case title, body, location }
@@ -76,6 +77,7 @@ struct AddPostView: View {
             f.oldImage = p.imageURL?.absoluteString; f.ratio = p.ratio
         } else if let d = UserDefaults.standard.data(forKey: "draft"), let draft = try? JSONDecoder().decode(Draft.self, from: d), !draft.title.isEmpty {
             f = draft
+            restored = true
             if f.host.isEmpty { f.host = store.account?.org ?? "" }
         } else {
             f.host = store.account?.org ?? ""
@@ -95,6 +97,7 @@ struct AddPostView: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                if restored { draftNote }
                 if editId == nil { kindPicker }
                 flyer
                 group("What") {
@@ -126,6 +129,27 @@ struct AddPostView: View {
             .padding(.bottom, 20)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var draftNote: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "doc.badge.clock").foregroundStyle(Color.teal)
+            Text("Picking up where you left off").font(.subheadline).foregroundStyle(Color.ink)
+            Spacer(minLength: 0)
+            Button("Start over") {
+                withAnimation(.snappy) {
+                    UserDefaults.standard.removeObject(forKey: "draft")
+                    photo = nil
+                    f = Draft()
+                    f.host = store.account?.org ?? ""
+                    restored = false
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .card(radius: 16)
+        .transition(.opacity)
     }
 
     private var kindPicker: some View {
@@ -190,7 +214,7 @@ struct AddPostView: View {
         group("When") {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
-                    ForEach([("Today", 0), ("Tomorrow", 1), ("Friday", daysUntil(5)), ("Sunday", daysUntil(0))], id: \.0) { label, n in
+                    ForEach([("Today", 0), ("Tomorrow", 1), ("Friday", daysUntil(5)), ("Sunday", daysUntil(0))].filter { $0.0.hasPrefix("To") || $0.1 > 1 }, id: \.0) { label, n in
                         let d = Day.add(Day.iso(), n)
                         chip(label, on: Day.iso(f.date) == d) { f.date = Day.date(d) }
                     }
@@ -213,12 +237,30 @@ struct AddPostView: View {
         }
     }
 
+    /// What's filled in under "More details", shown on the folded header so nothing is hidden by surprise.
+    private var filled: [String] {
+        var out: [String] = []
+        if !f.host.trimmed.isEmpty { out.append(f.host.trimmed) }
+        if event {
+            if f.multi { out.append("until \(Day.fmt(f.endDate, "MMMd"))") }
+            if !f.allDay && f.hasEnd { out.append("ends \(timeText(f.endTime))") }
+            if !f.cost.trimmed.isEmpty { out.append(f.cost.trimmed) }
+            if f.signup { out.append("sign-up") }
+        }
+        if !f.url.trimmed.isEmpty { out.append("link") }
+        return out
+    }
+
     private var more: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button { withAnimation(.snappy) { f.more.toggle() } } label: {
                 HStack {
                     Text("More details").font(.headline).foregroundStyle(Color.ink)
-                    Text(event ? "host, end time, cost, sign-up, link" : "host, link").font(.footnote).foregroundStyle(Color.sub)
+                    if !f.more && !filled.isEmpty {
+                        Text(filled.joined(separator: ", ")).font(.footnote).foregroundStyle(Color.teal).lineLimit(1)
+                    } else {
+                        Text(event ? "host, end time, cost, sign-up, link" : "host, link").font(.footnote).foregroundStyle(Color.sub)
+                    }
                     Spacer()
                     Image(systemName: "chevron.down").rotationEffect(.degrees(f.more ? 180 : 0)).foregroundStyle(Color.sub)
                 }
@@ -306,11 +348,15 @@ struct AddPostView: View {
         if f.title.trimmed.isEmpty { out.append(event ? "Add the event name" : "Add a headline") }
         if !event && f.body.trimmed.isEmpty { out.append("Write the announcement") }
         if event && f.multi && f.endDate < f.date { out.append("The last day is before the first day") }
+        if event && !f.multi && !f.allDay && f.hasEnd && minutes(f.endTime) <= minutes(f.time) { out.append("The end time is before the start time") }
+        if event && f.signup && f.hasSignupBy && Day.iso(f.signupBy) > Day.iso(f.date) { out.append("The sign-up deadline is after the event") }
         if !link(f.url) { out.append("The more-info link must start with http") }
         if event && f.signup && !link(f.signupUrl) { out.append("The sign-up link must start with http") }
         if event && f.signup && f.signupUrl.trimmed.isEmpty && f.signupContact.trimmed.isEmpty { out.append("Add a sign-up link or a contact") }
         return out
     }
+
+    private func minutes(_ d: Date) -> Int { Day.cal.component(.hour, from: d) * 60 + Day.cal.component(.minute, from: d) }
 
     private func check() -> Bool {
         if let p = problems.first { Alerts.show(p); if f.title.trimmed.isEmpty { focus = .title }; return false }
@@ -321,7 +367,7 @@ struct AddPostView: View {
 
     private var post: Post {
         let date = Day.iso(f.date)
-        let detail = event && f.more
+        let detail = event
         return Post(id: editId ?? "preview", kind: kind, title: f.title.trimmed, body: f.body.trimmed.nilIfEmpty,
                     date: event ? date : nil, endDate: event && detail && f.multi ? Day.iso(f.endDate) : nil,
                     time: event && !f.allDay ? timeText(f.time) : nil, endTime: event && detail && !f.allDay && f.hasEnd ? timeText(f.endTime) : nil,
@@ -365,7 +411,7 @@ struct AddPostView: View {
         if let d = f.image { body["image"] = d.base64EncodedString() }
         if f.removeImage { body["removeImage"] = true }
         if let r = f.ratio { body["ratio"] = r }
-        if let u = f.url.trimmed.nilIfEmpty, f.more { body["url"] = u }
+        if let u = f.url.trimmed.nilIfEmpty { body["url"] = u }
         if let h = p.host { body["host"] = h }
         if event {
             body["date"] = p.date
