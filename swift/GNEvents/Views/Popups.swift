@@ -13,7 +13,7 @@ struct WelcomeView: View {
             Text("What's happening in Great Neck, and the times you need, in one app.").font(.title3).foregroundStyle(Color.sub).padding(.top, 6)
             VStack(alignment: .leading, spacing: 18) {
                 row("calendar", "Events and announcements", "Flyers from shuls and groups in Great Neck, all in one feed.")
-                row("clock", "Every minyan in town", "Shacharit, Mincha and Maariv times for each shul, updated daily.")
+                row("clock", "Every minyan in town", "Shacharit, Mincha and Arvit times for each shul, updated daily.")
                 row("sun.horizon", "Zmanim and candle lighting", "Today's times on the Home screen, and on the calendar for Shabbat and Yom Tov.")
                 row("book", "A Siddur that knows the day", "Al Hanisim, Yaaleh Veyavo and the rest are marked when you say them.")
             }

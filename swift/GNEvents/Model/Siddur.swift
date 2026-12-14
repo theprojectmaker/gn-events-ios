@@ -24,14 +24,14 @@ enum Nusach {
 }
 
 let heService: [String: String] = [
-    "shacharit": "שחרית", "mincha": "מנחה", "arvit": "מעריב", "bentching": "ברכת המזון", "berachot": "ברכות",
+    "shacharit": "שחרית", "mincha": "מנחה", "arvit": "ערבית", "bentching": "ברכת המזון", "berachot": "ברכות",
     "bedtime": "קריאת שמע שעל המיטה", "hallel": "הלל", "chanukah": "הדלקת נרות חנוכה", "bracha": "ברכה מעין שלוש",
     "derech": "תפילת הדרך", "musaf": "מוסף לראש חודש", "musafmoed": "מוסף לחול המועד",
 ]
 
-/// A prayer's Hebrew and English name in this nusach: Edot HaMizrach says Arvit (ערבית), the others Maariv (מעריב).
+/// A prayer's Hebrew and English name. The evening prayer is always called Arvit (ערבית).
 func serviceName(_ id: String, _ nusach: String, fallback: String) -> (he: String, en: String) {
-    if id == "arvit" { return nusach == "edot" ? ("ערבית", "Arvit") : ("מעריב", "Maariv") }
+    if id == "arvit" { return ("ערבית", "Arvit") }
     return (heService[id] ?? fallback, fallback)
 }
 
@@ -132,7 +132,7 @@ enum Occasions {
         return !["Iyar", "Sivan", "Tammuz", "Av", "Elul"].contains(d.month)
     }
 
-    /// Tal umatar outside Israel: from Maariv of Dec 4 (Dec 5 before a leap year) until Pesach.
+    /// Tal umatar outside Israel: from Arvit of Dec 4 (Dec 5 before a leap year) until Pesach.
     private static func rainSeason(_ d: HDay, _ service: String) -> Bool {
         if ["Teves", "Shevat", "Adar", "Adar I", "Adar II"].contains(d.month) { return true }
         if d.month == "Nissan" { return d.day < 15 || (d.day == 15 && service == "shacharit") }
@@ -145,7 +145,7 @@ enum Occasions {
         return false
     }
 
-    /// Maariv, bedtime Shema and candle lighting belong to the coming night.
+    /// Arvit, bedtime Shema and candle lighting belong to the coming night.
     private static func dateFor(_ service: String, _ now: Date) -> Date {
         let h = Day.cal.component(.hour, from: now)
         let evening = ["arvit", "bedtime", "chanukah"].contains(service) ? h >= 12 : ["bentching", "bracha"].contains(service) ? h >= 17 : false
