@@ -12,7 +12,15 @@ struct TodayCard: View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             content(ctx.date)
                 // Reload when the day changes, or when the last minyan in the list has passed.
-                .task(id: "\(Day.iso(ctx.date))|\(day.contains { $0.at > ctx.date })") { day = await Site.upcoming().list }
+                .task(id: "\(Day.iso(ctx.date))|\(day.contains { $0.at > ctx.date })") {
+                    // Keep trying while nothing is loaded yet (no network at launch, times not fetched yet).
+                    while !Task.isCancelled {
+                        let list = await Site.upcoming().list
+                        if !list.isEmpty || day.isEmpty { day = list }
+                        if list.contains(where: { $0.at > Date() }) { break }
+                        try? await Task.sleep(for: .seconds(45))
+                    }
+                }
         }
     }
 
@@ -24,7 +32,7 @@ struct TodayCard: View {
         let late = z?.min("Tzet Hakokhavim").map { nowMin >= $0 } ?? false
 
         VStack(alignment: .leading, spacing: 22) {
-            header(now, z)
+            header(now, z, late: late)
             minyan(now)
             candles(now, z, nowMin)
             if let tz = late ? Schedule.zmanim(Day.add(iso, 1)) : z {
@@ -35,12 +43,16 @@ struct TodayCard: View {
 
     // MARK: Day
 
-    private func header(_ now: Date, _ z: DayZmanim?) -> some View {
+    private func header(_ now: Date, _ z: DayZmanim?, late: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if let hello { Text(hello).font(.subheadline.weight(.semibold)).foregroundStyle(Color.teal) }
             Text(Day.fmt(now, "EEEEMMMMd")).font(.display(24)).foregroundStyle(Color.ink)
             HStack(spacing: 8) {
-                if let z {
+                // The Jewish day starts at nightfall, so the evening already has tomorrow's date.
+                if late, let t = Schedule.zmanim(Day.add(Day.iso(now), 1)) {
+                    Text(t.hebrewHe).font(.he(17)).foregroundStyle(Color.sub)
+                    Text("from nightfall").font(.caption.weight(.semibold)).foregroundStyle(Color.sub.opacity(0.8))
+                } else if let z {
                     Text(z.hebrewHe).font(.he(17)).foregroundStyle(Color.sub)
                 }
             }
