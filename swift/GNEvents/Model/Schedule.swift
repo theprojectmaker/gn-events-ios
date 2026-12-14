@@ -22,6 +22,20 @@ struct Minyan: Codable, Hashable {
     var detail: String
     var at: Date
 
+    /// The evening prayer is always shown as Arvit, whatever a shul's schedule calls it (Maariv, Ma'ariv…).
+    static func arvit(_ s: String) -> String { Rx.replace(#"(?i)\bma'?a?riv\b|\bmaarev\b"#, in: s, with: "Arvit") }
+
+    init(type: String, color: String, shul: String, time: String, detail: String, at: Date) {
+        self.type = Self.arvit(type); self.color = color; self.shul = shul; self.time = time; self.detail = Self.arvit(detail); self.at = at
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(type: try c.decode(String.self, forKey: .type), color: try c.decode(String.self, forKey: .color),
+                  shul: try c.decode(String.self, forKey: .shul), time: try c.decode(String.self, forKey: .time),
+                  detail: try c.decode(String.self, forKey: .detail), at: try c.decode(Date.self, forKey: .at))
+    }
+
     enum Kind: String, CaseIterable { case shacharit, mincha, arvit }
 
     /// Which list a row goes in. A "Mincha/Arvit" row is a Mincha minyan (its time is when Mincha
@@ -32,7 +46,7 @@ struct Minyan: Codable, Hashable {
         if Rx.test("arvit|maariv|maarev", t) { return .arvit }
         return .shacharit
     }
-    /// The shul's own name for it (Arvit or Maariv, Shacharit or Shacharis): they are kept as written.
+    /// The shul's own name for it (Shacharit or Shacharis is kept as written; Maariv becomes Arvit).
     /// On days with Musaf, the morning minyan says it too.
     var prayer: String { kind == .shacharit && Prayer.musaf(Day.iso(at)) ? "\(type) & Musaf" : type }
     /// For "Mincha/Arvit": the evening prayer's own word, after the slash.
