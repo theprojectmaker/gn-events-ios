@@ -72,7 +72,7 @@ struct CalendarView: View {
                 HStack(spacing: 18) {
                     legend(AnyView(Circle().fill(Color.coral).frame(width: 6, height: 6)), "Holiday")
                     legend(AnyView(Text("4:09").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.teal)), "Candle lighting")
-                    legend(AnyView(Circle().fill(Color.teal).frame(width: 6, height: 6)), "Poster")
+                    legend(AnyView(Circle().fill(Color.teal).frame(width: 6, height: 6)), "Post")
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.top, 12)

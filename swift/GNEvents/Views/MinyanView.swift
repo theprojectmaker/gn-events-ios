@@ -6,6 +6,8 @@ struct MinyanView: View {
     @Environment(Router.self) private var router
     @State private var view: Seg = Seg(rawValue: Prayer.current()) ?? .shacharit
     @State private var picked = Day.iso()
+    /// Jumps from Home or the Calendar start at the top, not wherever the page was left.
+    @State private var scroll = ScrollPosition(edge: .top)
     @State private var day: [Minyan]?
     @State private var dayLive = true
     @State private var zmanim: [Zman]?
@@ -39,10 +41,10 @@ struct MinyanView: View {
             if !chose, let k = next.list.first(where: { $0.at > Date() })?.kind, let seg = Seg(rawValue: k.rawValue), view != .zmanim { view = seg }
         }
         .onChange(of: router.zmanimRequested, initial: true) { _, on in
-            if let on { view = .zmanim; picked = on; router.zmanimRequested = nil }
+            if let on { view = .zmanim; picked = on; router.zmanimRequested = nil; scroll.scrollTo(edge: .top) }
         }
         .onChange(of: router.minyanRequested, initial: true) { _, on in
-            if let on { picked = on; if view == .zmanim { view = .shacharit }; router.minyanRequested = nil }
+            if let on { picked = on; if view == .zmanim { view = .shacharit }; router.minyanRequested = nil; scroll.scrollTo(edge: .top) }
         }
     }
 
@@ -167,6 +169,7 @@ struct MinyanView: View {
             }
             .padding(16)
         }
+        .scrollPosition($scroll)
         .refreshable { tick += 1 }
     }
 }

@@ -55,9 +55,10 @@ final class Router {
     var settings = false
     var addPost: AddRequest?
     /// One-time requests from elsewhere in the app; the tab that handles one clears it.
-    var zmanimRequested: String?  // Home's "All zmanim" was tapped: the day to show
+    // Both jump to the top of the Minyan tab, so a shul page left open there doesn't hide them.
+    var zmanimRequested: String? { didSet { if zmanimRequested != nil { minyan = NavigationPath() } } }  // Home's "All zmanim" was tapped: the day to show
     var mishnahRequested = false  // the Mishnah banner was tapped
-    var minyanRequested: String?  // the Calendar's "Minyanim" was tapped: the day to show
+    var minyanRequested: String? { didSet { if minyanRequested != nil { minyan = NavigationPath() } } }  // the Calendar's "Minyanim" was tapped: the day to show
 
     struct AddRequest: Identifiable { let id = UUID(); var editId: String? }
 
