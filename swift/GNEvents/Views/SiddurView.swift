@@ -205,11 +205,16 @@ struct Reader: View {
     private func build() -> [Item] {
         var out: [Item] = []
         let note = Occasions.note(service.id)
-        out.append(Item(id: 0, kind: .title(big: true, minor: false, sub: note.nilIfEmpty), text: AttributedString(serviceName(service.id, nusach, fallback: service.label).he), dim: false, part: -1))
+        let name = serviceName(service.id, nusach, fallback: service.label).he
+        out.append(Item(id: 0, kind: .title(big: true, minor: false, sub: note.nilIfEmpty), text: AttributedString(name), dim: false, part: -1))
         for (pi, p) in service.parts.enumerated() {
             let pm = marks?[safe: pi]
             let off = pm?.part == false
-            out.append(Item(id: out.count, kind: .title(big: false, minor: false, sub: nil), text: AttributedString(p.ht.isEmpty ? p.t : p.ht), dim: off, part: pi))
+            let head = p.ht.isEmpty ? p.t : p.ht
+            // A first heading that is just the prayer's name, already shown big above, is skipped.
+            if !(pi == 0 && head.trimmingCharacters(in: .whitespaces) == name) {
+                out.append(Item(id: out.count, kind: .title(big: false, minor: false, sub: nil), text: AttributedString(head), dim: off, part: pi))
+            }
             for (li, l) in p.lines.enumerated() {
                 if Rx.test(Self.head, l.h) {
                     out.append(Item(id: out.count, kind: .title(big: false, minor: true, sub: nil), text: AttributedString(Rx.replace(Self.head, in: l.h, with: "")), dim: off, part: pi))

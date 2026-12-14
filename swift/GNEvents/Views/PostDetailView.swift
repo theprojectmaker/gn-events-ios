@@ -56,7 +56,7 @@ struct PostDetailView: View {
                 if !p.text.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Eyebrow(text: p.isEvent ? "About" : "Details")
-                        Text(p.text).font(.body).foregroundStyle(Color.ink).textSelection(.enabled)
+                        Text(linked(p.text)).font(.body).foregroundStyle(Color.ink).tint(Color.teal).textSelection(.enabled)
                     }
                 }
                 if let u = p.url.flatMap(URL.init(string:)) {
@@ -256,4 +256,19 @@ enum Alerts {
         a.addAction(UIAlertAction(title: "OK", style: .default))
         top.present(a, animated: true)
     }
+}
+
+/// Phone numbers, emails and web addresses in a post become tappable.
+func linked(_ text: String) -> AttributedString {
+    var out = AttributedString(text)
+    let types: NSTextCheckingResult.CheckingType = [.link, .phoneNumber]
+    guard let det = try? NSDataDetector(types: types.rawValue) else { return out }
+    for m in det.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+        guard let r = Range(m.range, in: text), let ar = Range(r, in: out) else { continue }
+        let url: URL? = m.resultType == .phoneNumber
+            ? m.phoneNumber.map { $0.filter { "+0123456789".contains($0) } }.flatMap { URL(string: "tel:\($0)") }
+            : m.url
+        if let url { out[ar].link = url; out[ar].underlineStyle = .single }
+    }
+    return out
 }
