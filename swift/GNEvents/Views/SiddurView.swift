@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 
 /// The Siddur: choose a nusach and a prayer, then read. The prayer that fits the time of day comes first.
@@ -315,7 +316,8 @@ struct Reader: View {
                 .font(note ? (english ? .system(size: size * 0.6, weight: hot ? .bold : .regular) : .he(size * 0.62, bold: hot)) : english ? .system(size: size * 0.75) : .he(size))
                 .foregroundStyle(note ? (hot ? Color.teal : Color.sub) : Color.ink)
                 .lineSpacing(note ? 3 : size * 0.3)
-                .multilineTextAlignment(english ? .leading : .trailing)
+                // "Leading" is the side each language starts on: right for Hebrew, left for English.
+                .multilineTextAlignment(.leading)
                 .environment(\.layoutDirection, english ? .leftToRight : .rightToLeft)
                 // The reader runs right to left: "leading" is the right edge, where Hebrew lines start.
                 .frame(maxWidth: .infinity, alignment: english ? .trailing : .leading)
@@ -366,9 +368,7 @@ struct MishnahReader: View {
                     }
                     .frame(maxWidth: .infinity).padding(.top, 20)
                     ForEach(Array(m.he.enumerated()), id: \.offset) { i, he in
-                        Text(he).font(.he(size)).foregroundStyle(Color.ink).lineSpacing(size * 0.4)
-                            .multilineTextAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing)
-                            .environment(\.layoutDirection, .rightToLeft)
+                        Justified(html: he, size: size).frame(maxWidth: .infinity, alignment: .trailing)
                         if i < m.en.count {
                             Text(m.en[i]).font(.system(size: size * 0.62)).foregroundStyle(Color.sub).lineSpacing(3)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -422,33 +422,18 @@ extension Rx {
     }
 }
 
-/// Prayer text set flush on both sides, like a printed siddur. SwiftUI's Text can't justify, so this is a
-/// UILabel. <b> opening words are a little bigger and bold, <small> is a smaller grey instruction.
+/// Hebrew text set flush on both sides, like a printed siddur, with the last line of each paragraph starting
+/// on the right. Neither SwiftUI's Text nor UILabel does that (UILabel puts the last line on the left), so the
+/// lines are laid out with Core Text. <b> opening words are a little bigger and bold, <small> is a smaller grey
+/// instruction.
 struct Justified: UIViewRepresentable {
     let html: String
     let size: CGFloat
 
-    func makeUIView(context: Context) -> UILabel {
-        let l = UILabel()
-        l.numberOfLines = 0
-        l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        l.semanticContentAttribute = .forceRightToLeft
-        return l
-    }
-
-    func updateUIView(_ l: UILabel, context: Context) {
-        l.attributedText = Self.text(html, size)
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UILabel, context: Context) -> CGSize? {
-        let w = proposal.width ?? 360
-        guard let t = uiView.attributedText else { return CGSize(width: w, height: 0) }
-        let opts: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
-        // A line short enough to fit takes only its own width, so the row can set it at the right edge.
-        let one = t.boundingRect(with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude), options: opts, context: nil)
-        if ceil(one.width) <= w { return CGSize(width: ceil(one.width), height: ceil(one.height)) }
-        let h = t.boundingRect(with: CGSize(width: w, height: .greatestFiniteMagnitude), options: opts, context: nil).height
-        return CGSize(width: w, height: ceil(h))
+    func makeUIView(context: Context) -> JustifiedView { JustifiedView() }
+    func updateUIView(_ v: JustifiedView, context: Context) { v.text = Self.text(html, size); v.gap = size * 0.3 }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: JustifiedView, context: Context) -> CGSize? {
+        uiView.measure(proposal.width ?? 360)
     }
 
     private static let cache = NSCache<NSString, NSAttributedString>()
@@ -457,9 +442,7 @@ struct Justified: UIViewRepresentable {
         let key = "\(size)|\(html)" as NSString
         if let hit = cache.object(forKey: key) { return hit }
         let para = NSMutableParagraphStyle()
-        para.alignment = .justified
         para.baseWritingDirection = .rightToLeft
-        para.lineSpacing = size * 0.3
         let font = UIFont(name: "NotoSerifHebrew-Medium", size: size) ?? .systemFont(ofSize: size)
         let boldBig = UIFont(name: "NotoSerifHebrew-Bold", size: size * 1.1) ?? .boldSystemFont(ofSize: size * 1.1)
         let smallFont = UIFont(name: "NotoSerifHebrew-Medium", size: size * 0.68) ?? .systemFont(ofSize: size * 0.68)
@@ -483,5 +466,68 @@ struct Justified: UIViewRepresentable {
         }
         cache.setObject(out, forKey: key)
         return out
+    }
+}
+
+/// Draws right-to-left lines: every line but the last is stretched to the full width, and all start on the right.
+final class JustifiedView: UIView {
+    var text = NSAttributedString() { didSet { if text != oldValue { lines = []; laidOut = -1; accessibilityLabel = text.string; setNeedsDisplay() } } }
+    var gap: CGFloat = 0 { didSet { if gap != oldValue { laidOut = -1; setNeedsDisplay() } } }
+    private struct Row { var line: CTLine; var x: CGFloat; var base: CGFloat }
+    private var lines: [Row] = []
+    private var laidOut: CGFloat = -1
+    private var used = CGSize.zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        backgroundColor = .clear
+        contentMode = .redraw
+        isAccessibilityElement = true
+        accessibilityTraits = .staticText
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// The size the text takes in this width. One short line takes only its own width.
+    func measure(_ width: CGFloat) -> CGSize {
+        if width != laidOut { layOut(width) }
+        return used
+    }
+
+    private func layOut(_ width: CGFloat) {
+        laidOut = width
+        lines = []
+        used = .zero
+        guard text.length > 0, width > 0 else { return }
+        let setter = CTTypesetterCreateWithAttributedString(text)
+        var start = 0, y: CGFloat = 0, widest: CGFloat = 0
+        while start < text.length {
+            let n = max(1, CTTypesetterSuggestLineBreak(setter, start, Double(width)))
+            var line = CTTypesetterCreateLine(setter, CFRange(location: start, length: n))
+            let last = start + n >= text.length
+            if !last, let full = CTLineCreateJustifiedLine(line, 1, Double(width)) { line = full }
+            var up: CGFloat = 0, down: CGFloat = 0, lead: CGFloat = 0
+            let w = CGFloat(CTLineGetTypographicBounds(line, &up, &down, &lead))
+            let trail = CGFloat(CTLineGetTrailingWhitespaceWidth(line))
+            // In a right-to-left line the trailing space is at the left end, outside the text.
+            lines.append(Row(line: line, x: width - w, base: y + up))
+            widest = max(widest, w - trail)
+            y += up + down + lead + (last ? 0 : gap)
+            start += n
+        }
+        used = CGSize(width: lines.count == 1 ? min(width, ceil(widest)) : width, height: ceil(y))
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let c = UIGraphicsGetCurrentContext() else { return }
+        // A one-line text was measured in a wider space: keep it against the right edge of the view.
+        let shift = bounds.width - laidOut
+        c.textMatrix = .identity
+        c.translateBy(x: 0, y: bounds.height)
+        c.scaleBy(x: 1, y: -1)
+        for r in lines {
+            c.textPosition = CGPoint(x: r.x + shift, y: bounds.height - r.base)
+            CTLineDraw(r.line, c)
+        }
     }
 }
