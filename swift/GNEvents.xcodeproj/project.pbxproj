@@ -13,11 +13,19 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		2F14B19600CF977EB137C237 /* GNEvents */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
 			path = GNEvents;
 			sourceTree = "<group>";
 		};
 		9DA32DA2EB6895CD0AF0D278 /* ../data/gnzmanim */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
 			path = ../data/gnzmanim;
 			sourceTree = "<group>";
 		};
@@ -137,7 +145,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.solyapps.gnevents;
 				PRODUCT_NAME = GNEvents;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -218,7 +226,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.solyapps.gnevents;
 				PRODUCT_NAME = GNEvents;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
