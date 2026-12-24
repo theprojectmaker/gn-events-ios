@@ -27,6 +27,7 @@ struct HomeView: View {
                     TodayCard().padding(.bottom, 30)
                     if store.admin && !store.pending.isEmpty { PendingBox().padding(.bottom, 30) }
                     ComingUp(posts: store.live).padding(.bottom, 30)
+                    if local.mishnahBanner { MishnahCard() }
                     SectionHeader(title: savedOnly ? "Saved" : "Latest",
                                   action: savedOnly ? "Show all" : savedCount > 0 ? "Saved \(savedCount)" : nil) {
                         withAnimation(.snappy) { savedOnly.toggle() }
@@ -56,7 +57,7 @@ struct HomeView: View {
                 if store.ready && !searching { postCard.padding(.top, 30) }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 4)
+            .padding(.top, 14)
             .padding(.bottom, 30)
         }
         .background(Color.bg)

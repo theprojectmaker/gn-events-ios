@@ -4,6 +4,8 @@ import Foundation
 // minyan at every shul. The site has no API and only shows today and the next 6 days, so its pages
 // are read directly; later days fall back to the year of zmanim that ships with the app.
 
+struct AppError: Error { let message: String }
+
 struct Zman: Codable, Hashable {
     var label: String
     var short: String
@@ -121,7 +123,25 @@ enum Site {
         guard days().contains(iso) else { return (bundledZmanim(iso), false) }
         // Always the dated page: just after midnight the undated "today" page still shows yesterday.
         let path = "/zmanim/\(iso)"
-        return await cached("z.\(iso)", fetch: { parseZmanim(try await html(path), iso) }, ok: { $0.count > 8 }, fallback: { bundledZmanim(iso) })
+        let r = await cached("z.\(iso)", fetch: { parseZmanim(try await html(path), iso) }, ok: { $0.count > 8 }, fallback: { bundledZmanim(iso) })
+        if r.1 { keep(r.0, iso) }
+        return r
+    }
+
+    // The site's own times for the days it publishes, as minutes. The bundled year can round one minute
+    // differently, so Home and the widgets use these and always agree with the Minyan page.
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var published: [String: [String: Int]] = [:]
+
+    @discardableResult private static func keep(_ list: [Zman], _ iso: String) -> [String: Int] {
+        let v = Dictionary(list.map { ($0.label, Int($0.at.timeIntervalSince(Day.date(iso)) / 60)) }, uniquingKeysWith: { a, _ in a })
+        lock.withLock { published[iso] = v }
+        return v
+    }
+
+    static func publishedMinutes(_ iso: String) -> [String: Int] {
+        if let v = lock.withLock({ published[iso] }) { return v }
+        return keep(savedZmanim(iso) ?? [], iso)
     }
 
     /// Every minyan at every shul for a day.
@@ -129,6 +149,12 @@ enum Site {
         guard days().contains(iso) else { return ([], false) }
         let path = "/calendar/\(iso)"
         return await cached("m.\(iso)", fetch: { parseMinyanim(try await html(path), iso) }, ok: { !$0.isEmpty }, fallback: { Schedule.minyanim(on: iso) ?? [] })
+    }
+
+    /// A day's minyanim without going online: the saved copy, or the week that ships with the app.
+    static func savedMinyanim(_ iso: String) -> [Minyan] {
+        if let d = try? Data(contentsOf: dir.appendingPathComponent("m.\(iso).json")), let v = try? JSONDecoder().decode([Minyan].self, from: d) { return v }
+        return Schedule.minyanim(on: iso) ?? []
     }
 
     /// Today's minyanim for "next minyan". Once the last one has passed this switches to tomorrow.
@@ -140,6 +166,17 @@ enum Site {
         if !tm.list.isEmpty { return (tm.list, true) }
         let next = Schedule.upcomingFromSnapshot(now)
         return (next, next.first.map { Day.iso($0.at) != Day.iso() } ?? false)
+    }
+
+    /// The same without going online, so screens have something to show from the first moment.
+    static func savedUpcoming() -> (list: [Minyan], tomorrow: Bool) {
+        let now = Date(), today = Day.iso(), list = savedMinyanim(today)
+        return list.contains { $0.at > now } ? (list, false) : (savedMinyanim(Day.add(today, 1)), true)
+    }
+
+    /// A day's zmanim without going online, or nil when there is no saved copy.
+    static func savedZmanim(_ iso: String) -> [Zman]? {
+        (try? Data(contentsOf: dir.appendingPathComponent("z.\(iso).json"))).flatMap { try? JSONDecoder().decode([Zman].self, from: $0) }
     }
 
     /// Once a day, pull the whole published week so it is there offline.

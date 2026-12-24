@@ -52,6 +52,9 @@ enum NewPosts {
             schedule()
             let work = Task {
                 await check()
+                // Also keep the week's times and the daily reminders going if the app isn't opened for days.
+                await Site.refreshWeek()
+                await Reminders.shared.topUp()
                 task.setTaskCompleted(success: true)
             }
             task.expirationHandler = { work.cancel() }

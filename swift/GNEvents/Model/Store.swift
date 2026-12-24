@@ -32,7 +32,6 @@ struct Account: Codable, Identifiable, Hashable {
 }
 
 typealias Outcome = Result<Void, AppError>
-struct AppError: Error { let message: String }
 
 /// Posts are shared: everyone sees the same feed from the GN Events server. A post someone sends is
 /// hidden until an admin approves it. The last feed is kept on the phone so the app works offline.

@@ -35,8 +35,10 @@ struct CalendarView: View {
         let ends = Day.weekday(picked) == 6 ? z?.times.first { $0.label.hasPrefix("Tzet Lekhumra") } : nil
         let dayPosts = store.live.filter { $0.occurs(on: picked) }
 
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: 0).id("top")
                 HStack {
                     Button { shift(-1) } label: { Image(systemName: "chevron.left") }.buttonStyle(.bordered).buttonBorderShape(.circle)
                         .accessibilityLabel("Previous month")
@@ -165,8 +167,28 @@ struct CalendarView: View {
                     .padding(.horizontal, 16)
                     .card()
                 }
+
+                let coming = Schedule.holidays.filter { $0.end >= today && $0.name != "Rosh Chodesh" && $0.name != "Shushan Purim Katan" }.prefix(5)
+                if !coming.isEmpty {
+                    SectionHeader(title: "Coming holidays").padding(.top, 28).padding(.bottom, 12)
+                    VStack(spacing: 0) {
+                        ForEach(Array(coming.enumerated()), id: \.element.id) { i, h in
+                            Button {
+                                withAnimation(.snappy) {
+                                    picked = max(h.start, today)
+                                    month = Day.cal.date(from: Day.cal.dateComponents([.year, .month], from: Day.date(picked)))!
+                                    proxy.scrollTo("top", anchor: .top)
+                                }
+                            } label: { holidayRow(h, today: today, first: i == 0) }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .card()
+                }
             }
             .padding(16)
+        }
         }
         .background(Color.bg)
         .topBar("Calendar") {
@@ -205,6 +227,23 @@ struct CalendarView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Day.fmt(iso, "EEEEMMMMd"))
+    }
+
+    private func holidayRow(_ h: Schedule.Holiday, today: String, first: Bool) -> some View {
+        let days = Day.cal.dateComponents([.day], from: Day.date(today), to: Day.date(h.start)).day ?? 0
+        let dates = Day.fmt(h.start, "EEEMMMd") + (h.end > h.start ? " to \(Day.fmt(h.end, "MMMd"))" : "")
+        return HStack(spacing: 12) {
+            Circle().fill(Color.coral).frame(width: 8, height: 8)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(h.name).font(.headline).foregroundStyle(Color.ink)
+                Text(dates).font(.footnote).foregroundStyle(Color.sub)
+            }
+            Spacer()
+            Text(days <= 0 ? "Now" : days == 1 ? "Tomorrow" : "In \(days) days").font(.footnote.weight(.semibold)).foregroundStyle(Color.teal)
+        }
+        .padding(.vertical, 12)
+        .overlay(alignment: .top) { if !first { Rectangle().fill(Color.line).frame(height: 1) } }
+        .contentShape(.rect)
     }
 
     private func legend(_ mark: AnyView, _ text: String) -> some View {

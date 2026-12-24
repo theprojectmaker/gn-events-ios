@@ -29,12 +29,17 @@ struct MinyanView: View {
         .background(Color.bg)
         .topBar("Minyan")
         .task(id: "\(picked)|\(tick)") {
+            // The saved copy at once, then the site's newest.
+            let saved = Site.savedMinyanim(picked)
+            if !saved.isEmpty { day = saved }
+            if let z = Site.savedZmanim(picked) { zmanim = z }
             async let m = Site.minyanim(picked)
             async let z = Site.zmanim(picked)
             let (mm, zz) = await (m, z)
             day = mm.list; dayLive = mm.live
             zmanim = zz.list; zLive = zz.live
         }
+        .onAppear { if next.list.isEmpty { next = Site.savedUpcoming() } }
         .task(id: tick) {
             next = await Site.upcoming()
             // Until you pick a list yourself, show the prayer the next minyan is for.
@@ -182,6 +187,8 @@ struct MinyanRow: View {
     var showUntil = true
     var now = Date()
     var showShul = true
+    /// Lists that mix prayers say which one it is.
+    var prayerFirst = false
     /// The menu opens from the row itself, so on iPhone it sits next to the minyan you tapped.
     @State private var asking = false
     @Environment(Local.self) private var local
@@ -203,13 +210,14 @@ struct MinyanRow: View {
                     }
                     // "Then Arvit", unless the shul already gives its own Arvit time in the detail.
                     let then = showShul && !m.detail.lowercased().contains((m.evening ?? "").lowercased()) ? m.evening.map { "Then \($0)" } : nil
-                    let sub = ([then] + [m.detail.nilIfEmpty]).compactMap { $0 }.joined(separator: " · ")
+                    let sub = ([prayerFirst ? m.prayer : then] + [m.detail.nilIfEmpty]).compactMap { $0 }.joined(separator: " · ")
                     if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(hot ? Color(hex: 0x2A6670) : Color.sub) }
                 }
                 .font(.body.weight(.semibold))
                 .foregroundStyle(hot ? .black : Color.ink)
                 Spacer(minLength: 0)
-                if reminders.ids.contains(m.reminderId) { Image(systemName: "bell.fill").font(.caption).foregroundStyle(hot ? .black : Color.teal) }
+                if reminders.isDaily(m) { Image(systemName: "repeat").font(.caption.weight(.bold)).foregroundStyle(hot ? .black : Color.teal).accessibilityLabel("Daily reminder on") }
+                else if reminders.ids.contains(m.reminderId) { Image(systemName: "bell.fill").font(.caption).foregroundStyle(hot ? .black : Color.teal) }
                 if !past && showUntil && m.at.timeIntervalSince(now) < 3 * 3600 { Text(until(m.at, from: now)).font(.caption.weight(.semibold)).fixedSize().foregroundStyle(hot ? Color(hex: 0x2A6670) : Color.sub) }
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
@@ -237,19 +245,22 @@ struct MinyanActions: View {
     @Environment(Reminders.self) private var reminders
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
-    @State private var problem: String?
 
     var body: some View {
         let p = Schedule.place(named: m.shul)
         if m.at > Date() {
-            if reminders.ids.contains(m.reminderId) {
-                Button("Cancel the reminder", role: .destructive) { Task { await reminders.cancel(m.reminderId) } }
+            if reminders.isDaily(m) {
+                Button("Stop the daily reminder", role: .destructive) { Task { await reminders.unfollow(m) } }
             } else {
-                Button("Remind me 10 min before") {
-                    Task {
-                        let r = await reminders.remind(m.reminderId, at: m.at.addingTimeInterval(-600), title: "\(m.prayer) at \(m.time)", body: "\(m.shul) in 10 minutes")
-                        if r == .denied { Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to get reminders.") }
-                        if r == .past { Alerts.show("Too late for a reminder", "This minyan starts in less than 10 minutes.") }
+                if reminders.ids.contains(m.reminderId) {
+                    Button("Cancel the reminder", role: .destructive) { Task { await reminders.cancel(m.reminderId) } }
+                } else {
+                    Button("Remind me 10 min before") { Task { await Self.remind(m) } }
+                }
+                // Not offered for a Shabbat or Yom Tov minyan: the app never notifies then.
+                if !Prayer.holy(m.at) {
+                    Button("Remind me every day it meets") {
+                        Task { if await reminders.follow(m) == .denied { Self.denied() } }
                     }
                 }
             }
@@ -258,6 +269,14 @@ struct MinyanActions: View {
         if let p { Button("Directions") { openURL(Directions.url(p.address)) } }
         if let w = p?.website, let u = URL(string: w) { Button("Shul website") { openURL(u) } }
         Button("Close", role: .cancel) {}
+    }
+
+    @MainActor static func denied() { Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to get reminders.") }
+
+    @MainActor static func remind(_ m: Minyan) async {
+        let r = await Reminders.shared.remind(m.reminderId, at: m.at.addingTimeInterval(-600), title: "\(m.prayer) at \(m.time)", body: "\(m.shul) in 10 minutes")
+        if r == .denied { denied() }
+        if r == .past { Alerts.show("Too late for a reminder", "This minyan starts in less than 10 minutes.") }
     }
 }
 
@@ -336,6 +355,7 @@ struct ZmanimList: View {
     let now: Date
     let live: Bool
     @State private var open: String?
+    @Environment(Reminders.self) private var reminders
 
     var body: some View {
         let z = Schedule.zmanim(iso)
@@ -370,6 +390,7 @@ struct ZmanimList: View {
                         }
                     }
                     .card(radius: 22)
+                    .clipShape(.rect(cornerRadius: 22, style: .continuous))
                     Text("\(live ? "Times from gnzmanim.com" : "Saved times · worked out the same way as gnzmanim.com") · tap a time to see what it means")
                         .font(.caption).foregroundStyle(Color.sub).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 }
@@ -381,35 +402,54 @@ struct ZmanimList: View {
 
     private func row(_ x: Zman, hot: Bool, past: Bool, first: Bool) -> some View {
         let isOpen = open == x.label
-        return Button { withAnimation(.snappy) { open = isOpen ? nil : x.label } } label: {
-            VStack(alignment: .leading, spacing: 0) {
+        let id = "zman-\(iso)-\(x.label)", on = reminders.ids.contains(id)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { withAnimation(.snappy) { open = isOpen ? nil : x.label } } label: {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(x.short).font(.body.weight(.semibold)).foregroundStyle(hot ? .black : Color.ink)
                         Text(x.he).font(.he(13)).foregroundStyle(hot ? Color.onTeal : Color.sub)
                     }
                     Spacer()
+                    if on { Image(systemName: "bell.fill").font(.caption).foregroundStyle(hot ? .black : Color.teal) }
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(x.time).font(.system(size: 16, weight: .bold)).foregroundStyle(hot ? .black : Color.teal).monospacedDigit()
                         if hot { Text(until(x.at, from: now)).font(.caption2.weight(.bold)).foregroundStyle(Color.onTeal) }
                     }
                 }
                 .opacity(past && !hot ? 0.45 : 1)
-                if isOpen {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(x.about).font(.subheadline).foregroundStyle(hot ? .black : Color.ink)
-                        if let how = x.how { Text("How it's worked out: \(how)").font(.caption).foregroundStyle(hot ? Color.onTeal : Color.sub) }
-                    }
-                    .padding(.top, 10)
-                    .transition(.opacity)
-                }
+                .contentShape(.rect)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(hot ? Color.teal : .clear)
-            .overlay(alignment: .top) { if !first { Rectangle().fill(Color.line).frame(height: 0.5) } }
-            .contentShape(.rect)
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows what this time means")
+            if isOpen {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(x.about).font(.subheadline).foregroundStyle(hot ? .black : Color.ink)
+                    // Skip it when it only says the name again.
+                    if let how = x.how, how.lowercased().filter(\.isLetter) != x.label.lowercased().filter(\.isLetter) { Text("How it's worked out: \(how)").font(.caption).foregroundStyle(hot ? Color.onTeal : Color.sub) }
+                    let when = x.at.addingTimeInterval(-15 * 60)
+                    if on || (when > now && !Prayer.holy(when)) {
+                        Button {
+                            Task {
+                                if on { await reminders.cancel(id) }
+                                else if await reminders.remind(id, at: when, title: "\(x.short) in 15 minutes", body: "\(x.short) is at \(x.time) in Great Neck.") == .denied { MinyanActions.denied() }
+                            }
+                        } label: {
+                            Label(on ? "Cancel the reminder" : "Remind me 15 min before", systemImage: on ? "bell.slash" : "bell")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(hot ? .black : Color.teal)
+                                .padding(.horizontal, 14).frame(height: 38)
+                                .background(hot ? Color.black.opacity(0.12) : Color.teal.opacity(0.14), in: .capsule)
+                        }
+                        .buttonStyle(.plain).padding(.top, 4)
+                    }
+                }
+                .padding(.top, 10)
+                .transition(.opacity)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Shows what this time means")
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(hot ? Color.teal : .clear)
+        .overlay(alignment: .top) { if !first { Rectangle().fill(Color.line).frame(height: 0.5) } }
     }
 }

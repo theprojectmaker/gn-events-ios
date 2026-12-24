@@ -76,14 +76,14 @@ struct SettingsView: View {
                         ForEach(Nusach.all, id: \.id) { Text($0.en).tag($0.id) }
                     }
                     Picker("Text size", selection: $local.textSize) {
-                        Text("Small").tag("s"); Text("Medium").tag("m"); Text("Large").tag("l")
+                        Text("Small").tag("s"); Text("Medium").tag("m"); Text("Large").tag("l"); Text("Extra large").tag("x")
                     }
                 }
 
                 Section {
-                    Toggle("Mishnah of the day", isOn: $local.mishnahBanner)
+                    Toggle("Mishnah of the day on Home", isOn: $local.mishnahBanner)
                     Toggle("Missed announcements", isOn: $local.missedBanner)
-                } header: { Text("Pop-ups") } footer: { Text("Small notes that show when you open the app.") }
+                } header: { Text("Home") } footer: { Text("Missed announcements shows what's new when you open the app.") }
 
                 Section {
                     Toggle("New posts", isOn: Binding(get: { local.newPosts }, set: { on in Task {
@@ -96,8 +96,31 @@ struct SettingsView: View {
                         let got = await Reminders.shared.setCandles(on)
                         if on && !got { Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to get reminders.") }
                     } }))
+                    Toggle("Latest Shema", isOn: Binding(get: { local.shema }, set: { on in Task {
+                        let got = await Reminders.shared.setShema(on)
+                        if on && !got { Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to get reminders.") }
+                    } }))
                     Button("Notification settings") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
-                } header: { Text("Reminders") } footer: { Text("30 minutes before Shabbat candles every Friday, and at sunset on each night of Chanukah.") }
+                } header: { Text("Reminders") } footer: { Text("Candles: 30 minutes before lighting every Friday, and at sunset on each night of Chanukah. Shema: 30 minutes before the latest time (Gra) every weekday.") }
+
+                Section {
+                    ForEach(local.follows) { f in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(f.shul).font(.body.weight(.semibold))
+                                Text("\(f.kind.capitalized) · around \(clock(f.minutes))").font(.footnote).foregroundStyle(Color.sub)
+                            }
+                            Spacer()
+                            Button("Stop", role: .destructive) { Task { await Reminders.shared.unfollow(f) } }.buttonStyle(.borderless)
+                        }
+                    }
+                } header: { Text("Daily minyan reminders") } footer: {
+                    Text(local.follows.isEmpty ? "Tap any minyan and choose \"Remind me every day it meets\"." : "10 minutes before, at that day's time. Never on Shabbat or Yom Tov. Open the app at least once a week to keep them going.")
+                }
+
+                Section {
+                    Label("Hold down on your Home Screen, tap Edit, then Add Widget, and search GN Events. On the Lock Screen, hold down and tap Customize.", systemImage: "square.grid.2x2").font(.subheadline)
+                } header: { Text("Widgets") }
 
                 Section("About") {
                     Link(destination: URL(string: "https://www.gnzmanim.com")!) { LabeledContent("Minyanim and zmanim", value: "gnzmanim.com") }

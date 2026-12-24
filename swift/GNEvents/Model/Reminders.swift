@@ -81,11 +81,88 @@ final class Reminders {
         return Local.shared.candles
     }
 
-    /// Opening the app tops the candle reminders up, so they never run out.
+    // ---- daily: a minyan you go to, every weekday it meets ----
+    static func dailyId(_ m: Minyan) -> String { "daily-\(m.reminderId)" }
+    func isDaily(_ m: Minyan) -> Bool { ids.contains(Self.dailyId(m)) }
+
+    private func clear(_ prefix: String) async {
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
+        center.removePendingNotificationRequests(withIdentifiers: old)
+    }
+
+    /// Books the days ahead from the saved times, so each reminder follows that day's real schedule.
+    /// Never on Shabbat or Yom Tov. iOS keeps 64 reminders per app, so this uses 30 at most.
+    private func scheduleDaily() async {
+        await clear("daily-")
+        var due: [(Minyan, Date)] = []
+        for iso in Site.days() {
+            let list = Site.savedMinyanim(iso)
+            for f in Local.shared.follows {
+                guard let m = f.match(in: list, on: iso) else { continue }
+                let when = m.at.addingTimeInterval(-600)
+                if when > Date(), !Prayer.holy(when), !Prayer.holy(m.at) { due.append((m, when)) }
+            }
+        }
+        for (m, when) in due.sorted(by: { $0.1 < $1.1 }).prefix(30) {
+            await schedule(Self.dailyId(m), when, "\(m.prayer) at \(m.time)", "\(m.shul) in 10 minutes")
+        }
+    }
+
+    func follow(_ m: Minyan) async -> Result {
+        guard await allow() else { return .denied }
+        let f = Follow(shul: m.shul, kind: m.kind.rawValue, minutes: Follow.minutes(m.at))
+        if !Local.shared.follows.contains(f) { Local.shared.follows.append(f) }
+        center.removePendingNotificationRequests(withIdentifiers: [m.reminderId]) // the one-time one would double it
+        await scheduleDaily()
+        await reload()
+        return .set
+    }
+
+    func unfollow(_ m: Minyan) async {
+        let near = Local.shared.follows
+            .filter { $0.kind == m.kind.rawValue && $0.shul.lowercased() == m.shul.lowercased() }
+            .min { abs($0.minutes - Follow.minutes(m.at)) < abs($1.minutes - Follow.minutes(m.at)) }
+        if let near { await unfollow(near) }
+    }
+
+    func unfollow(_ f: Follow) async {
+        Local.shared.follows.removeAll { $0 == f }
+        await scheduleDaily()
+        await reload()
+    }
+
+    // ---- the latest Shema, every weekday ----
+    private func scheduleShema() async {
+        await clear("shema-")
+        for iso in Site.days() where !Prayer.holyDay(iso) {
+            guard let m = Schedule.zmanim(iso)?.min("Latest Shema (Gra)") else { continue }
+            await schedule("shema-\(iso)", Day.at(iso, minutes: m - 30), "Latest Shema in 30 minutes", "Say Shema by \(clock(m)) (Gra).")
+        }
+    }
+
+    func setShema(_ on: Bool) async -> Bool {
+        if on, !(await allow()) { Local.shared.shema = false; return false }
+        Local.shared.shema = on
+        if on { await scheduleShema() } else { await clear("shema-") }
+        await reload()
+        return on
+    }
+
+    /// Opening the app (and the background check) tops these up, so they never run out.
     func topUp() async {
-        guard Local.shared.candles else { return }
         let s = await center.notificationSettings()
-        if s.authorizationStatus == .authorized { await scheduleCandles() }
+        if s.authorizationStatus == .authorized {
+            if Local.shared.candles { await scheduleCandles() }
+            if Local.shared.shema { await scheduleShema() }
+            if !Local.shared.follows.isEmpty {
+                // Mincha and Arvit move with the sun: remember where each one is now.
+                let today = Day.iso(), list = Site.savedMinyanim(today)
+                for (i, f) in Local.shared.follows.enumerated() {
+                    if let m = f.match(in: list, on: today), Follow.minutes(m.at) != f.minutes { Local.shared.follows[i].minutes = Follow.minutes(m.at) }
+                }
+                await scheduleDaily()
+            }
+        }
         await reload()
     }
 }

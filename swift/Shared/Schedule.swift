@@ -148,11 +148,29 @@ enum Schedule {
     /// The year of zmanim (Dec 1 2026 to Dec 1 2027); nil outside it.
     static func zmanim(_ iso: String) -> DayZmanim? {
         guard let d = year?.days[iso] else { return nil }
-        let times = d.z.map { (label: $0.key, min: $0.value) }
+        let site = Site.publishedMinutes(iso)
+        // Only a rounding difference is taken over; anything bigger would be a misread page.
+        let times = d.z.map { z in (label: z.key, min: site[z.key].flatMap { abs($0 - z.value) <= 2 ? $0 : nil } ?? z.value) }
             .sorted { a, b in a.label == "Chatzot Layla" ? false : b.label == "Chatzot Layla" ? true : a.min < b.min }
         return DayZmanim(date: iso, hebrew: d.hebrew, hebrewHe: d.hebrewHe, parsha: d.parsha, yomTov: d.yomTov,
                          chanukah: d.chanukah, roshChodesh: d.roshChodesh, times: times)
     }
+
+    struct Holiday: Identifiable, Hashable { var name: String; var start: String; var end: String; var id: String { name + start } }
+
+    /// Every holiday, fast and Rosh Chodesh in the bundled year, each one once with its first and last day.
+    static let holidays: [Holiday] = {
+        var out: [Holiday] = []
+        for iso in (year?.days.keys.sorted() ?? []) {
+            guard let d = year?.days[iso], let raw = d.yomTov ?? (d.roshChodesh == true ? "Rosh Chodesh" : nil),
+                  !raw.hasPrefix("Erev"), !raw.hasPrefix("Isru") else { continue }
+            // "Chanukah 3" and "Chol Hamoed Pesach" belong to one holiday.
+            var name = Rx.replace(#"\s\d+$"#, in: raw, with: "").replacingOccurrences(of: "Chol Hamoed ", with: "")
+            if name == "Hoshana Rabbah" { name = "Succos" }
+            if let last = out.last, last.name == name, Day.add(last.end, 1) == iso { out[out.count - 1].end = iso } else { out.append(Holiday(name: name, start: iso, end: iso)) }
+        }
+        return out
+    }()
 
     /// Holiday name for the calendar (fasts and Rosh Chodesh included).
     static func holiday(_ iso: String) -> String? {
@@ -173,6 +191,20 @@ enum Prayer {
         if m < (at(iso, "Chatzot") ?? 720) { return "shacharit" }
         if m < (at(iso, "Shekiah") ?? 1020) { return "mincha" }
         return "arvit"
+    }
+
+    /// Shabbat or Yom Tov on this date.
+    static func holyDay(_ iso: String) -> Bool {
+        if Day.weekday(iso) == 6 { return true }
+        guard let y = Schedule.zmanim(iso)?.yomTov, !y.contains("Erev") else { return false }
+        return Rx.test("^(Pesach|Shavuos|Succos|Shemini|Simchas|Rosh Hashana|Yom Kippur)", y) && !y.contains("Sheni")
+    }
+
+    /// Whether it is Shabbat or Yom Tov at this moment: from candle lighting until nightfall.
+    static func holy(_ at: Date) -> Bool {
+        let iso = Day.iso(at), m = minutes(at)
+        if holyDay(iso), m < (self.at(iso, "Tzet Lekhumra/Fasts Ends (when applicable)") ?? 1440) { return true }
+        return holyDay(Day.add(iso, 1)) && m >= (self.at(iso, "Shekiah") ?? 960) - 18
     }
 
     /// Days Hallel is said: Chanukah, Rosh Chodesh, Pesach, Shavuos, Succos and what follows it.

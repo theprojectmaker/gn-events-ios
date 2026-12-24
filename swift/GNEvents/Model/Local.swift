@@ -68,6 +68,23 @@ enum Legacy {
     }
 }
 
+/// A minyan someone goes to: the shul, the prayer, and about when. Its time moves with the sun, so
+/// `minutes` is only where to look for it.
+struct Follow: Codable, Hashable, Identifiable {
+    var shul: String
+    var kind: String
+    var minutes: Int
+    var id: String { "\(shul)|\(kind)|\(minutes)" }
+
+    /// This minyan in a day's list: same shul and prayer, the closest time within 20 minutes.
+    func match(in list: [Minyan], on iso: String) -> Minyan? {
+        let all = kind == "arvit" ? Minyan.evening(list, on: iso) : list.filter { $0.kind.rawValue == kind }
+        return all.filter { $0.shul.lowercased() == shul.lowercased() && abs(Follow.minutes($0.at) - minutes) <= 20 }
+            .min { abs(Follow.minutes($0.at) - minutes) < abs(Follow.minutes($1.at) - minutes) }
+    }
+    static func minutes(_ d: Date) -> Int { Day.cal.component(.hour, from: d) * 60 + Day.cal.component(.minute, from: d) }
+}
+
 /// Everything small the app keeps on the phone: bookmarks, starred shuls, settings, what was read.
 @Observable @MainActor
 final class Local {
@@ -86,6 +103,9 @@ final class Local {
     var candles: Bool { didSet { d.set(candles, forKey: "candles") } }
     var newPosts: Bool { didSet { d.set(newPosts, forKey: "newPosts") } } // a notification for each new post
 
+    var follows: [Follow] { didSet { d.set(try? JSONEncoder().encode(follows), forKey: "follows") } } // minyanim with a daily reminder
+    var shema: Bool { didSet { d.set(shema, forKey: "shema") } } // a note before the latest Shema
+
     private init() {
         if !d.bool(forKey: "migrated") { Local.migrate(d) }
         saved = d.stringArray(forKey: "saved") ?? []
@@ -103,6 +123,8 @@ final class Local {
         nusach = d.string(forKey: "nusach") ?? "ashkenaz"
         place = d.dictionary(forKey: "place") as? [String: Int] ?? [:]
         candles = d.bool(forKey: "candles")
+        follows = d.data(forKey: "follows").flatMap { try? JSONDecoder().decode([Follow].self, from: $0) } ?? []
+        shema = d.bool(forKey: "shema")
         newPosts = d.object(forKey: "newPosts") as? Bool ?? true
     }
 
@@ -147,5 +169,5 @@ final class Local {
         seenAt = (newest ?? "") > now ? newest! : now
     }
 
-    var readerSize: CGFloat { textSize == "s" ? 22 : textSize == "l" ? 31 : 26 }
+    var readerSize: CGFloat { textSize == "s" ? 22 : textSize == "l" ? 31 : textSize == "x" ? 38 : 26 }
 }

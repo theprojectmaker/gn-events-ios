@@ -22,15 +22,16 @@ struct SiddurView: View {
 
                     Text("תפילות").font(.he(15, bold: true)).foregroundStyle(Color.sub).padding(.top, 8)
                     if let book {
+                        let all = menu(book)
+                        if !holyDay, let now = all.first { nowCard(now) }
                         VStack(spacing: 0) {
-                            ForEach(Array(menu(book).enumerated()), id: \.element.id) { i, s in
+                            ForEach(Array((holyDay ? all : Array(all.dropFirst())).enumerated()), id: \.element.id) { i, s in
                                 NavigationLink(value: s.id) {
                                     HStack {
                                         Image(systemName: "chevron.left").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
                                         Spacer()
-                                        if i == 0 && !holyDay { Text("עכשיו").font(.he(12, bold: true)).foregroundStyle(.black).padding(.horizontal, 8).padding(.vertical, 2).background(Color.teal, in: .capsule) }
                                         VStack(alignment: .trailing, spacing: 0) {
-                                            Text(serviceName(s.id, local.nusach, fallback: s.label).he).font(.he(20, bold: i == 0)).foregroundStyle(Color.ink)
+                                            Text(serviceName(s.id, local.nusach, fallback: s.label).he).font(.he(20)).foregroundStyle(Color.ink)
                                             Text(serviceName(s.id, local.nusach, fallback: s.label).en).font(.caption).foregroundStyle(Color.sub)
                                         }
                                     }
@@ -80,9 +81,35 @@ struct SiddurView: View {
             }
         }
         .task(id: local.nusach) { await load() }
-        .onChange(of: router.mishnahRequested, initial: true) { _, on in
-            if on { path = ["mishnah"]; router.mishnahRequested = false }
+        // Home opened a prayer or the Mishnah. The book has to be there before its page can show.
+        .task(id: router.siddurRequested) {
+            guard let id = router.siddurRequested else { return }
+            if id != "mishnah" && book == nil { await load() }
+            guard !Task.isCancelled else { return }
+            path = id == "mishnah" || book?.services.contains(where: { $0.id == id }) == true ? [id] : []
+            router.siddurRequested = nil
         }
+    }
+
+    /// The prayer for this time of day, big, with what is different today.
+    private func nowCard(_ s: Service) -> some View {
+        let name = serviceName(s.id, local.nusach, fallback: s.label)
+        let note = Occasions.note(s.id)
+        return NavigationLink(value: s.id) {
+            HStack(alignment: .center) {
+                Image(systemName: "chevron.left").font(.body.weight(.bold)).foregroundStyle(Color.onTeal)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("עכשיו · \(name.en)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.onTeal)
+                    Text(name.he).font(.he(38, bold: true)).foregroundStyle(.black)
+                    if !note.isEmpty { Text(note).font(.he(14, bold: true)).foregroundStyle(Color.onTeal).multilineTextAlignment(.trailing) }
+                }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 16)
+            .background(Color.teal, in: .rect(cornerRadius: 26, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private func load() async {
@@ -92,15 +119,8 @@ struct SiddurView: View {
         failed = book == nil
     }
 
-    /// The prayer for now first; Hallel only when it is said, Chanukah candles only in season,
-    /// the bedtime Shema only at night.
     /// Shabbat or Yom Tov: the app is a weekday Siddur (it is not meant for use on Shabbat), so nothing is put first as "now".
-    private var holyDay: Bool {
-        let iso = Day.iso()
-        if Day.weekday(iso) == 6 { return true }
-        guard let y = Schedule.zmanim(iso)?.yomTov, !y.contains("Erev") else { return false }
-        return Rx.test("^(Pesach|Shavuos|Succos|Shemini|Simchas|Rosh Hashana|Yom Kippur)", y) && !y.contains("Sheni")
-    }
+    private var holyDay: Bool { Prayer.holy(Date()) }
 
     /// The prayer for now first; Hallel only when it is said, Chanukah candles only in season,
     /// the bedtime Shema only at night, Musaf right after Shacharit on Rosh Chodesh and Chol Hamoed.
@@ -187,8 +207,14 @@ struct Reader: View {
         .environment(\.layoutDirection, .rightToLeft)
         .navigationTitle(serviceName(service.id, nusach, fallback: service.label).he)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { contents = true } label: { Label("תוכן", systemImage: "list.bullet") } } }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { TextSizeMenu() }
+            ToolbarItem(placement: .topBarTrailing) { Button { contents = true } label: { Label("תוכן", systemImage: "list.bullet") } }
+        }
         .toolbar(.hidden, for: .tabBar)
+        .staysAwake()
+        // The words carry their own sizes, so a new text size lays them out again, at the same place.
+        .onChange(of: local.textSize) { _, _ in items = build() }
         .task {
             marks = Occasions.mark(service.parts, service: service.id)
             items = build()
@@ -333,6 +359,27 @@ struct Reader: View {
     }
 }
 
+/// The text size, right where you read.
+struct TextSizeMenu: View {
+    @Environment(Local.self) private var local
+    var body: some View {
+        @Bindable var local = local
+        Menu {
+            Picker("Text size", selection: $local.textSize) {
+                Text("Small").tag("s"); Text("Medium").tag("m"); Text("Large").tag("l"); Text("Extra large").tag("x")
+            }
+        } label: { Label("Text size", systemImage: "textformat.size") }
+    }
+}
+
+extension View {
+    /// The screen doesn't dim or lock while this page is open (in the middle of the Amidah, say).
+    func staysAwake() -> some View {
+        onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+}
+
 /// The box around words said only today (Al Hanisim, Yaaleh Veyavo…), drawn piece by piece so it can run
 /// over several lines.
 struct MarkBox: View {
@@ -363,7 +410,7 @@ struct MishnahReader: View {
                 VStack(alignment: .trailing, spacing: 18) {
                     VStack(spacing: 4) {
                         Text("משנה יומית").font(.he(size * 0.8, bold: true)).foregroundStyle(Color.teal)
-                        Text(m.heRef).font(.he(size * 1.3, bold: true)).foregroundStyle(Color.ink)
+                        Text(m.heRef).font(.he(size * 1.3, bold: true)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
                         Text(m.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.sub)
                     }
                     .frame(maxWidth: .infinity).padding(.top, 20)
@@ -391,6 +438,8 @@ struct MishnahReader: View {
         .background(Color.bg)
         .navigationTitle("משנה יומית")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { TextSizeMenu() } }
+        .staysAwake()
         .toolbar(.hidden, for: .tabBar)
         .task { await load() }
     }
@@ -500,18 +549,22 @@ final class JustifiedView: UIView {
         used = .zero
         guard text.length > 0, width > 0 else { return }
         let setter = CTTypesetterCreateWithAttributedString(text)
+        let chars = text.string as NSString
         var start = 0, y: CGFloat = 0, widest: CGFloat = 0
         while start < text.length {
             let n = max(1, CTTypesetterSuggestLineBreak(setter, start, Double(width)))
-            var line = CTTypesetterCreateLine(setter, CFRange(location: start, length: n))
+            // Without the space where the line breaks: it would push the line in from the right edge.
+            var shown = n
+            while shown > 1, let u = UnicodeScalar(chars.character(at: start + shown - 1)), CharacterSet.whitespacesAndNewlines.contains(u) { shown -= 1 }
+            var line = CTTypesetterCreateLine(setter, CFRange(location: start, length: shown))
             let last = start + n >= text.length
-            if !last, let full = CTLineCreateJustifiedLine(line, 1, Double(width)) { line = full }
+            // A line that is far from full would have its letters pulled apart, so it stays as it is.
+            let natural = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            if !last, natural > width * 0.86, let full = CTLineCreateJustifiedLine(line, 1, Double(width)) { line = full }
             var up: CGFloat = 0, down: CGFloat = 0, lead: CGFloat = 0
             let w = CGFloat(CTLineGetTypographicBounds(line, &up, &down, &lead))
-            let trail = CGFloat(CTLineGetTrailingWhitespaceWidth(line))
-            // In a right-to-left line the trailing space is at the left end, outside the text.
             lines.append(Row(line: line, x: width - w, base: y + up))
-            widest = max(widest, w - trail)
+            widest = max(widest, w)
             y += up + down + lead + (last ? 0 : gap)
             start += n
         }

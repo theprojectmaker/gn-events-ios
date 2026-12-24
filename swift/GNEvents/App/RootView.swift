@@ -29,7 +29,15 @@ struct RootView: View {
                 SiddurView()
             }
         }
-        .overlay(alignment: .top) { MishnahBanner() }
+        .onOpenURL { url in // from a widget
+            guard url.scheme == "gnevents" else { return }
+            router.settings = false
+            // After nightfall the widget shows tomorrow's times, so open tomorrow.
+            let today = Day.iso(), night = Schedule.zmanim(today)?.min("Tzet Hakokhavim")
+            let late = night.map { Day.at(today, minutes: $0) < Date() } ?? false
+            if url.host() == "zmanim" { router.zmanimRequested = late ? Day.add(today, 1) : today } else { router.minyanRequested = Day.iso() }
+            router.tab = .minyan
+        }
         .sheet(isPresented: $router.settings) { SettingsView() }
         .sheet(item: $router.addPost) { req in AddPostView(editId: req.editId) }
         .sheet(isPresented: missedShown) { MissedSheet() }
@@ -49,18 +57,19 @@ struct RootView: View {
                 return
             }
             #endif
+            await Reminders.shared.reload() // so bells show at once, before anything loads
             await store.refresh()
             await store.refreshAccount()
-            await Reminders.shared.topUp()
             await NewPosts.start()
             await Site.refreshWeek()
+            await Reminders.shared.topUp()
         }
         // Right after the welcome screen: ask about notifications for new posts.
         .onChange(of: local.welcomed) { _, on in if on { Task { await NewPosts.start() } } }
         .onChange(of: phase) { _, p in
             if p == .background { leftAt = Date(); NewPosts.schedule() }
             if p == .active {
-                Task { await store.refresh(); await Site.refreshWeek() }
+                Task { await store.refresh(); await Site.refreshWeek(); await Reminders.shared.topUp() }
                 // coming back after 20 minutes counts as opening the app again
                 if let leftAt, Date().timeIntervalSince(leftAt) > 20 * 60 { missedCheck += 1 }
             }

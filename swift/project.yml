@@ -19,10 +19,15 @@ targets:
     sources:
       - path: GNEvents
         type: syncedFolder
+      # Times, dates and colors, used by the app and its widgets.
+      - path: Shared
+        type: syncedFolder
       # Minyanim, shuls and a year of zmanim; refreshed by scripts/crawl-gnzmanim.mjs and
       # scripts/build-zmanim-year.mjs, shared with nothing else now.
       - path: ../data/gnzmanim
         type: syncedFolder
+    dependencies:
+      - target: GNEventsWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.solyapps.gnevents
@@ -63,3 +68,30 @@ targets:
         NSPhotoLibraryUsageDescription: GN Events lets you pick a flyer picture from your photos.
         NSCalendarsWriteOnlyAccessUsageDescription: GN Events adds events you choose to your calendar.
 
+  # Home Screen and Lock Screen widgets: the next minyan, and the zmanim.
+  GNEventsWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        type: syncedFolder
+      - path: Shared
+        type: syncedFolder
+      - path: ../data/gnzmanim
+        type: syncedFolder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.solyapps.gnevents.widgets
+        PRODUCT_NAME: GNEventsWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: Widgets-Info.plist
+      properties:
+        CFBundleDisplayName: GN Events
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

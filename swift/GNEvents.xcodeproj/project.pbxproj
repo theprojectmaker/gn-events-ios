@@ -6,7 +6,36 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		B2BE31BFCB136884D5DD6BF4 /* GNEventsWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 24A6A5C7DD637AF9D6C0EAAA /* GNEventsWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		91DB065D35547E6BAF5AAF34 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A822B500F102DED971745601 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 135882C3DB104CFC756E9286;
+			remoteInfo = GNEventsWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4FF5ACE8CE756C5BD4A77464 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B2BE31BFCB136884D5DD6BF4 /* GNEventsWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		24A6A5C7DD637AF9D6C0EAAA /* GNEventsWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = GNEventsWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E1CB2E2C1058F277A6B95BBB /* GNEvents.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GNEvents.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -20,6 +49,15 @@
 			path = GNEvents;
 			sourceTree = "<group>";
 		};
+		30E086520AB0A3D539471694 /* Widgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = Widgets;
+			sourceTree = "<group>";
+		};
 		9DA32DA2EB6895CD0AF0D278 /* ../data/gnzmanim */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			explicitFileTypes = {
@@ -27,6 +65,15 @@
 			explicitFolders = (
 			);
 			path = ../data/gnzmanim;
+			sourceTree = "<group>";
+		};
+		F3EF418CB8DDDDBED6D5A69A /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -37,6 +84,8 @@
 			children = (
 				9DA32DA2EB6895CD0AF0D278 /* ../data/gnzmanim */,
 				2F14B19600CF977EB137C237 /* GNEvents */,
+				F3EF418CB8DDDDBED6D5A69A /* Shared */,
+				30E086520AB0A3D539471694 /* Widgets */,
 				0BCD96C64794083D621E0251 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -45,6 +94,7 @@
 			isa = PBXGroup;
 			children = (
 				E1CB2E2C1058F277A6B95BBB /* GNEvents.app */,
+				24A6A5C7DD637AF9D6C0EAAA /* GNEventsWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -52,19 +102,45 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		3137154E85233136EEA166B8 /* GNEvents */ = {
+		135882C3DB104CFC756E9286 /* GNEventsWidgets */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A64B959BA48D910B98FB6C51 /* Build configuration list for PBXNativeTarget "GNEvents" */;
+			buildConfigurationList = 7A8BF09BE0C6D108429AD14F /* Build configuration list for PBXNativeTarget "GNEventsWidgets" */;
 			buildPhases = (
-				AB37A9762EAE9FA703F1541A /* Sources */,
-				0E04BCBE38EED9A9703B42DD /* Resources */,
+				773E227A086ECF0D654D8F6D /* Sources */,
+				8885E2E7EA37E8FCDF87AD1A /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
+				F3EF418CB8DDDDBED6D5A69A /* Shared */,
+				30E086520AB0A3D539471694 /* Widgets */,
+				9DA32DA2EB6895CD0AF0D278 /* ../data/gnzmanim */,
+			);
+			name = GNEventsWidgets;
+			packageProductDependencies = (
+			);
+			productName = GNEventsWidgets;
+			productReference = 24A6A5C7DD637AF9D6C0EAAA /* GNEventsWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		3137154E85233136EEA166B8 /* GNEvents */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A64B959BA48D910B98FB6C51 /* Build configuration list for PBXNativeTarget "GNEvents" */;
+			buildPhases = (
+				AB37A9762EAE9FA703F1541A /* Sources */,
+				0E04BCBE38EED9A9703B42DD /* Resources */,
+				4FF5ACE8CE756C5BD4A77464 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F2037686E6C4378D4D35C236 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
 				2F14B19600CF977EB137C237 /* GNEvents */,
+				F3EF418CB8DDDDBED6D5A69A /* Shared */,
 				9DA32DA2EB6895CD0AF0D278 /* ../data/gnzmanim */,
 			);
 			name = GNEvents;
@@ -83,6 +159,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					135882C3DB104CFC756E9286 = {
+						ProvisioningStyle = Automatic;
+					};
 					3137154E85233136EEA166B8 = {
 						ProvisioningStyle = Automatic;
 					};
@@ -103,6 +182,7 @@
 			projectRoot = "";
 			targets = (
 				3137154E85233136EEA166B8 /* GNEvents */,
+				135882C3DB104CFC756E9286 /* GNEventsWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -115,9 +195,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		8885E2E7EA37E8FCDF87AD1A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		773E227A086ECF0D654D8F6D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB37A9762EAE9FA703F1541A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -126,6 +220,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F2037686E6C4378D4D35C236 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 135882C3DB104CFC756E9286 /* GNEventsWidgets */;
+			targetProxy = 91DB065D35547E6BAF5AAF34 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		3721EF7DB36D8CB354689154 /* Release */ = {
@@ -148,6 +250,25 @@
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
+		};
+		40701ED7EFAF4C87DAD933EE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Widgets-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.solyapps.gnevents.widgets;
+				PRODUCT_NAME = GNEventsWidgets;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
 		};
 		B3C66D8D6715FBC76827C13E /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -230,6 +351,25 @@
 			};
 			name = Debug;
 		};
+		BA506DA8DC2A2A7077C38334 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Widgets-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.solyapps.gnevents.widgets;
+				PRODUCT_NAME = GNEventsWidgets;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 		C165C74D008DDCFB39C429D9 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -300,6 +440,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		7A8BF09BE0C6D108429AD14F /* Build configuration list for PBXNativeTarget "GNEventsWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				40701ED7EFAF4C87DAD933EE /* Debug */,
+				BA506DA8DC2A2A7077C38334 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		A1B5F568E9EF954981763EC2 /* Build configuration list for PBXProject "GNEvents" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
