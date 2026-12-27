@@ -36,6 +36,9 @@ struct Minyan: Codable, Hashable {
                   detail: try c.decode(String.self, forKey: .detail), at: try c.decode(Date.self, forKey: .at))
     }
 
+    /// Shuls also post things that are not a minyan ("Candle Lighting", "Avot U'Banim"); those are left out.
+    var isMinyan: Bool { Rx.test("shach|mincha|minha|arvit|maariv|maarev|musaf|neitz|netz|vatikin|selichot", type.lowercased()) }
+
     enum Kind: String, CaseIterable { case shacharit, mincha, arvit }
 
     /// Which list a row goes in. A "Mincha/Arvit" row is a Mincha minyan (its time is when Mincha
@@ -137,6 +140,7 @@ enum Schedule {
         guard let snap, snap.days.contains(iso) else { return nil }
         return snap.minyanim.filter { $0.date == iso }
             .map { Minyan(type: $0.label, color: $0.color ?? "#999999", shul: $0.shul, time: $0.time, detail: $0.detail, at: Day.at($0.date, minutes: $0.min)) }
+            .filter(\.isMinyan)
             .sorted { $0.at < $1.at }
     }
 

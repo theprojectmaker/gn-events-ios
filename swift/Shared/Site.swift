@@ -90,7 +90,7 @@ enum Site {
             var when = at(iso, time[1])
             if let p = Rx.first(#"data-(?:passes-at|at)="(\d+)""#, in: row), let s = Double(p[1]) { when = Date(timeIntervalSince1970: s) }
             return Minyan(type: text(type[2]), color: type[1], shul: text(shul[1]), time: time[1], detail: detail, at: when)
-        }.sorted { $0.at < $1.at }
+        }.filter(\.isMinyan).sorted { $0.at < $1.at }
     }
 
     // ---- saved copies, so everything works offline ----
@@ -148,12 +148,13 @@ enum Site {
     static func minyanim(_ iso: String) async -> (list: [Minyan], live: Bool) {
         guard days().contains(iso) else { return ([], false) }
         let path = "/calendar/\(iso)"
-        return await cached("m.\(iso)", fetch: { parseMinyanim(try await html(path), iso) }, ok: { !$0.isEmpty }, fallback: { Schedule.minyanim(on: iso) ?? [] })
+        let r = await cached("m.\(iso)", fetch: { parseMinyanim(try await html(path), iso) }, ok: { !$0.isEmpty }, fallback: { Schedule.minyanim(on: iso) ?? [] })
+        return (r.0.filter(\.isMinyan), r.1) // a copy saved by an older version can still hold other rows
     }
 
     /// A day's minyanim without going online: the saved copy, or the week that ships with the app.
     static func savedMinyanim(_ iso: String) -> [Minyan] {
-        if let d = try? Data(contentsOf: dir.appendingPathComponent("m.\(iso).json")), let v = try? JSONDecoder().decode([Minyan].self, from: d) { return v }
+        if let d = try? Data(contentsOf: dir.appendingPathComponent("m.\(iso).json")), let v = try? JSONDecoder().decode([Minyan].self, from: d) { return v.filter(\.isMinyan) }
         return Schedule.minyanim(on: iso) ?? []
     }
 
