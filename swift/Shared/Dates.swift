@@ -22,7 +22,9 @@ enum Day {
     }
 
     static func at(_ iso: String, minutes: Int) -> Date {
-        date(iso).addingTimeInterval(TimeInterval(minutes * 60))
+        // By the clock, not by seconds since midnight: those differ on the two days the clocks change.
+        let day = date(minutes >= 1440 ? add(iso, minutes / 1440) : iso), m = minutes % 1440
+        return cal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: day) ?? day.addingTimeInterval(TimeInterval(m * 60))
     }
 
     static func weekday(_ iso: String) -> Int { cal.component(.weekday, from: date(iso)) - 1 } // 0 Sunday … 6 Shabbat
@@ -70,10 +72,37 @@ extension String {
     var nilIfEmpty: String? { trimmed.isEmpty ? nil : trimmed }
 }
 
+extension String {
+    /// The calendar data spells names the Ashkenazi way ("Teves", "Succos"), and the code looks for those.
+    /// On screen they match the rest of the app (Shacharit, Arvit): "Tevet", "Sukkot".
+    var shown: String {
+        Self.spelling.reduce(self) { Rx.replace("\\b\($1.0)\\b", in: $0, with: $1.1) }
+    }
+    private static let spelling: [(String, String)] = [
+        ("Teves", "Tevet"), ("Shavuos", "Shavuot"), ("Succos", "Sukkot"), ("Atzeres", "Atzeret"), ("Simchas", "Simchat"), ("Rosh Hashana", "Rosh Hashanah"),
+        ("Shemos", "Shemot"), ("Yisro", "Yitro"), ("Ki Sisa", "Ki Tisa"), ("Achrei Mos", "Achrei Mot"), ("Bechukosai", "Bechukotai"),
+        ("Beha'aloscha", "Beha'alotcha"), ("Chukas", "Chukat"), ("Matos Masei", "Matot Masei"), ("Vaeschanan", "Vaetchanan"),
+        ("Ki Seitzei", "Ki Teitzei"), ("Ki Savo", "Ki Tavo"), ("Ha'Azinu", "Ha'azinu"), ("Bereshis", "Bereshit"), ("Chayei Sara", "Chayei Sarah"),
+    ]
+}
+
 /// Small regex helpers for reading gnzmanim.com and Sefaria.
 enum Rx {
+    // Building a pattern is the slow part, and the same few run over every minyan, so each is built once.
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var built: [String: NSRegularExpression] = [:]
+    private static func regex(_ pattern: String, _ options: NSRegularExpression.Options = []) -> NSRegularExpression? {
+        lock.withLock {
+            let key = "\(options.rawValue)|\(pattern)"
+            if let r = built[key] { return r }
+            let r = try? NSRegularExpression(pattern: pattern, options: options)
+            if let r { built[key] = r }
+            return r
+        }
+    }
+
     static func first(_ pattern: String, in s: String, options: NSRegularExpression.Options = []) -> [String]? {
-        guard let re = try? NSRegularExpression(pattern: pattern, options: options),
+        guard let re = regex(pattern, options),
               let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { return nil }
         return (0..<m.numberOfRanges).map { i in
             guard let r = Range(m.range(at: i), in: s) else { return "" }
@@ -84,7 +113,7 @@ enum Rx {
     static func test(_ pattern: String, _ s: String) -> Bool { first(pattern, in: s) != nil }
 
     static func replace(_ pattern: String, in s: String, with t: String) -> String {
-        guard let re = try? NSRegularExpression(pattern: pattern) else { return s }
+        guard let re = regex(pattern) else { return s }
         return re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: t)
     }
 }

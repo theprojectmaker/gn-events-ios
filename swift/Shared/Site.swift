@@ -63,7 +63,9 @@ enum Site {
         r.setValue("text/html", forHTTPHeaderField: "Accept")
         r.timeoutInterval = 15
         let (d, resp) = try await URLSession.shared.data(for: r)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw AppError(message: "http") }
+        // A day the site hasn't published yet (the last one, just after midnight) redirects to today's page:
+        // that is the wrong day, not this one's times.
+        guard (resp as? HTTPURLResponse)?.statusCode == 200, resp.url?.path() == path else { throw AppError(message: "http") }
         return String(decoding: d, as: UTF8.self)
     }
 
@@ -95,7 +97,7 @@ enum Site {
 
     // ---- saved copies, so everything works offline ----
     private static var dir: URL {
-        let u = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("site")
+        let u = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("site2") // "site" could hold a redirected day
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
     }
@@ -134,7 +136,7 @@ enum Site {
     private nonisolated(unsafe) static var published: [String: [String: Int]] = [:]
 
     @discardableResult private static func keep(_ list: [Zman], _ iso: String) -> [String: Int] {
-        let v = Dictionary(list.map { ($0.label, Int($0.at.timeIntervalSince(Day.date(iso)) / 60)) }, uniquingKeysWith: { a, _ in a })
+        let v = Dictionary(list.map { ($0.label, Day.cal.component(.hour, from: $0.at) * 60 + Day.cal.component(.minute, from: $0.at)) }, uniquingKeysWith: { a, _ in a })
         lock.withLock { published[iso] = v }
         return v
     }
@@ -182,7 +184,7 @@ enum Site {
 
     /// Once a day, pull the whole published week so it is there offline.
     static func refreshWeek() async {
-        let key = "siteRefreshed"
+        let key = "siteRefreshed2"
         let today = Day.iso()
         guard UserDefaults.standard.string(forKey: key) != today else { return }
         var ok = 0

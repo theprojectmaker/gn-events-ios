@@ -37,7 +37,10 @@ struct TodayCard: View {
             header(now, z, late: late)
             candles(now, z, nowMin)
             minyan(now)
-            if !Prayer.holy(now) { QuickRow(now: now) }
+            if !Prayer.holy(now) {
+                PrayersCard(now: now)
+                QuickRow(now: now)
+            }
             if let tz = late ? Schedule.zmanim(Day.add(iso, 1)) : z {
                 zmanim(tz, late: late, nowMin: nowMin, iso: iso)
             }
@@ -112,7 +115,7 @@ struct TodayCard: View {
                 .padding(18)
 
                 // What comes after it, so missing one is no problem.
-                let after = list.dropFirst().prefix(3)
+                let after = list.dropFirst().prefix(2)
                 if !after.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(Array(after.enumerated()), id: \.offset) { _, m in

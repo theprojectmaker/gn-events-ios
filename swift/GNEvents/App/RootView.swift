@@ -39,11 +39,29 @@ struct RootView: View {
             router.tab = .minyan
         }
         .sheet(isPresented: $router.settings) { SettingsView() }
+        .sheet(isPresented: $router.reminders) {
+            NavigationStack {
+                RemindersView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { router.reminders = false } } }
+            }
+        }
         .sheet(item: $router.addPost) { req in AddPostView(editId: req.editId) }
         .sheet(isPresented: missedShown) { MissedSheet() }
         .fullScreenCover(isPresented: Binding(get: { !local.welcomed }, set: { if !$0 { local.welcomed = true } })) { WelcomeView() }
         .task {
             #if DEBUG
+            // `-testReminder`: a real reminder, booked like the others, that goes off in the next two minutes.
+            if ProcessInfo.processInfo.arguments.contains("-testReminder") {
+                _ = await Reminders.shared.remind("test", at: Date().addingTimeInterval(95), title: "Time for Mincha", body: "Test reminder")
+            }
+            // `-listReminders`: write every booked reminder to Documents/reminders.txt (after booking them).
+            if ProcessInfo.processInfo.arguments.contains("-listReminders") {
+                await Reminders.shared.topUp()
+                let f = ISO8601DateFormatter(); f.timeZone = .current
+                let all = await UNUserNotificationCenter.current().pendingNotificationRequests()
+                    .compactMap { r in (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map { ($0, r) } }.sorted { $0.0 < $1.0 }
+                    .map { "\(f.string(from: $0.0)) | \($0.1.identifier) | \($0.1.content.title) | \($0.1.content.body)" }
+                try? all.joined(separator: "\n").write(to: URL.documentsDirectory.appendingPathComponent("reminders.txt"), atomically: true, encoding: .utf8)
+            }
             // Testing only: `xcrun simctl launch <device> com.solyapps.gnevents -addPost` opens the post form.
             if ProcessInfo.processInfo.arguments.contains("-addPost") { router.addPost = .init() }
             // `-testNewPost`: forget the newest post, then check, so its notification shows.
@@ -72,6 +90,14 @@ struct RootView: View {
                 Task { await store.refresh(); await Site.refreshWeek(); await Reminders.shared.topUp() }
                 // coming back after 20 minutes counts as opening the app again
                 if let leftAt, Date().timeIntervalSince(leftAt) > 20 * 60 { missedCheck += 1 }
+            }
+        }
+        // While the app is open, look for new posts twice a minute: a new one shows a banner and is added to the page.
+        .task(id: phase) {
+            while phase == .active && !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled else { return }
+                if await NewPosts.check() > 0 { await store.refresh() }
             }
         }
         .task(id: missedCheck) {

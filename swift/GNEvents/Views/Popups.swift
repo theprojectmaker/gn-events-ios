@@ -4,43 +4,64 @@ import SwiftUI
 struct WelcomeView: View {
     @Environment(Local.self) private var local
     @Environment(Router.self) private var router
-    @State private var candles = false
+    @State private var prayers = true
+    @State private var candles = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Image("Logo").resizable().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 18)).padding(.top, 40)
-            Text("Welcome to GN Events").font(.display(34)).foregroundStyle(Color.ink).padding(.top, 20)
+            ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+            Image("Logo").resizable().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 18)).padding(.top, 30)
+            Text("Welcome to GN Events").font(.display(32)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7).padding(.top, 20)
             Text("What's happening in Great Neck, and the times you need, in one app.").font(.title3).foregroundStyle(Color.sub).padding(.top, 6)
             VStack(alignment: .leading, spacing: 18) {
-                row("calendar", "Events and announcements", "Flyers from shuls and groups in Great Neck, all in one feed.")
-                row("clock", "Every minyan in town", "Shacharit, Mincha and Arvit times for each shul, updated daily.")
-                row("sun.horizon", "Zmanim and candle lighting", "Today's times on the Home screen, and on the calendar for Shabbat and Yom Tov.")
-                row("book", "A Siddur that knows the day", "Al Hanisim, Yaaleh Veyavo and the rest are marked when you say them.")
+                row("calendar", "Events and announcements", "Flyers from shuls and groups in Great Neck.")
+                row("clock", "Every minyan in town", "Each shul's times, updated daily.")
+                row("sun.horizon", "Zmanim and candle lighting", "For today, Shabbat and Yom Tov.")
+                row("book", "A Siddur that knows the day", "What to add today is already marked.")
             }
-            .padding(.top, 32)
-            Spacer()
-            Toggle(isOn: $candles) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Candle-lighting reminders").font(.headline).foregroundStyle(Color.ink)
-                    Text("A note before Shabbat and each Chanukah night.").font(.footnote).foregroundStyle(Color.sub)
-                }
+            .padding(.top, 32).padding(.bottom, 20)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(spacing: 12) {
+                Toggle(isOn: $prayers) { choice("Prayer and Shema reminders", "So you don't miss one.") }
+                Rectangle().fill(Color.line).frame(height: 1)
+                Toggle(isOn: $candles) { choice("Candle lighting", "Before Shabbat and on Chanukah.") }
             }
             .padding(16).card(radius: 20)
             Button {
-                Task {
-                    if candles { _ = await Reminders.shared.setCandles(true) }
-                    local.welcomed = true
-                }
+                start()
             } label: { Text("Get started").font(.headline).frame(maxWidth: .infinity) }
             .buttonStyle(.borderedProminent).foregroundStyle(.black).controlSize(.large).padding(.top, 16)
             Button("Run a shul or group? Sign up to post") {
-                local.welcomed = true
-                router.settings = true
+                start(signUp: true)
             }
             .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 10)
         }
         .padding(.horizontal, 24)
         .background(Color.bg)
+    }
+
+    private func start(signUp: Bool = false) {
+        Task {
+            if prayers || candles, await Reminders.shared.allow() {
+                local.candles = candles
+                if prayers { _ = await Reminders.shared.turnOnPrayers() } else { Task { await Reminders.shared.rebook() } }
+            }
+            local.welcomed = true
+            guard signUp else { return }
+            try? await Task.sleep(for: .seconds(0.7)) // after this screen has slid away
+            router.settings = true
+        }
+    }
+
+    private func choice(_ title: String, _ sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.headline).foregroundStyle(Color.ink)
+            Text(sub).font(.footnote).foregroundStyle(Color.sub)
+        }
     }
 
     private func row(_ icon: String, _ title: String, _ sub: String) -> some View {

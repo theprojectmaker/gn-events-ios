@@ -62,21 +62,32 @@ enum NewPosts {
     }
 
     /// The posts you can see in the app count as seen: no notification for those.
-    static func seen(_ live: [Post]) {
-        UserDefaults.standard.set(live.map(\.id), forKey: knownKey)
+    static func seen(_ live: [Post]) { remember(live.map(\.id)) }
+
+    /// Kept even when a post is missing from one answer, so a slow server never makes it "new" twice.
+    private static func remember(_ ids: [String]) {
+        let old = UserDefaults.standard.stringArray(forKey: knownKey) ?? []
+        UserDefaults.standard.set(Array((ids + old.filter { !ids.contains($0) }).prefix(400)), forKey: knownKey)
     }
 
-    /// Ask the server, notify about posts not seen before (three at most), remember them all.
-    static func check() async {
-        guard on, let (data, resp) = try? await URLSession.shared.data(from: URL(string: API.base + "/posts")!),
+    /// Ask the server and notify about every post not seen before. Returns how many were new.
+    @discardableResult static func check() async -> Int {
+        var r = URLRequest(url: URL(string: API.base + "/posts")!)
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        r.timeoutInterval = 20
+        guard on, let (data, resp) = try? await URLSession.shared.data(for: r),
               (resp as? HTTPURLResponse)?.statusCode == 200,
-              let list = try? JSONDecoder().decode([Post].self, from: data) else { return }
+              let list = try? JSONDecoder().decode([Post].self, from: data) else { return 0 }
         let live = list.filter { !$0.isPending }
-        let known = UserDefaults.standard.stringArray(forKey: knownKey)
-        seen(live)
-        guard let known else { return } // first time: just remember what's there
-        let fresh = live.filter { !known.contains($0.id) }.sorted { $0.createdAt > $1.createdAt }
-        for p in fresh.prefix(3) { await notify(p) }
+        guard let known = UserDefaults.standard.stringArray(forKey: knownKey) else { seen(live); return 0 } // first time: just remember what's there
+        let fresh = live.filter { !known.contains($0.id) }.sorted { $0.createdAt < $1.createdAt }
+        for p in fresh {
+            // Remembered one by one, so if iOS stops the check halfway the rest still come next time.
+            guard !Task.isCancelled else { break }
+            remember([p.id])
+            await notify(p)
+        }
+        return fresh.count
     }
 
     private static func notify(_ p: Post) async {

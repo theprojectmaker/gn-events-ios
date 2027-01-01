@@ -107,7 +107,7 @@ struct MinyanView: View {
                 } else if day == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                 } else if rows.isEmpty {
-                    Text((day ?? []).isEmpty ? "Can't load this day's minyanim. Pull down to try again." : "No \(view.label) listed\(mineOn ? " at your shuls" : "") for this day.")
+                    Text((day ?? []).isEmpty ? "This day's minyanim aren't posted yet. Pull down to check again." : "No \(view.label) listed\(mineOn ? " at your shuls" : "") for this day.")
                         .font(.subheadline).foregroundStyle(Color.sub).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 40)
                 } else {
                     // On today, minyanim that already happened fold away behind one button.
@@ -297,7 +297,7 @@ struct DayStrip: View {
                     let on = iso == value
                     let z = Schedule.zmanim(iso)
                     let sat = Day.weekday(iso) == 6
-                    let tag = z?.yomTov ?? (sat ? z?.parsha ?? "" : "")
+                    let tag = (z?.yomTov ?? (sat ? z?.parsha ?? "" : "")).shown
                     Button { withAnimation(.snappy) { value = iso } } label: {
                         VStack(spacing: 1) {
                             Text(i == 0 ? "Today" : sat ? "Shabbat" : Day.fmt(iso, "EEE")).font(.caption2.weight(.semibold)).foregroundStyle(on ? Color.onTeal : Color.sub)

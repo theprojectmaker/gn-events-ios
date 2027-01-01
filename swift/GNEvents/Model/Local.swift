@@ -104,7 +104,10 @@ final class Local {
     var newPosts: Bool { didSet { d.set(newPosts, forKey: "newPosts") } } // a notification for each new post
 
     var follows: [Follow] { didSet { d.set(try? JSONEncoder().encode(follows), forKey: "follows") } } // minyanim with a daily reminder
-    var shema: Bool { didSet { d.set(shema, forKey: "shema") } } // a note before the latest Shema
+    var plans: [String: PrayerPlan] { didSet { d.set(try? JSONEncoder().encode(plans), forKey: "prayerPlans") } } // a reminder for each prayer
+    var lastCall: Bool { didSet { d.set(lastCall, forKey: "lastCall") } } // a second one just before its time ends
+    var shemaMA: Bool { didSet { d.set(shemaMA, forKey: "shemaMA") } } // latest Shema by the Magen Avraham, not the Gra
+    var prayed: [String: [String]] { didSet { d.set(prayed, forKey: "prayed") } } // what was ticked off, by date
 
     private init() {
         if !d.bool(forKey: "migrated") { Local.migrate(d) }
@@ -124,7 +127,12 @@ final class Local {
         place = d.dictionary(forKey: "place") as? [String: Int] ?? [:]
         candles = d.bool(forKey: "candles")
         follows = d.data(forKey: "follows").flatMap { try? JSONDecoder().decode([Follow].self, from: $0) } ?? []
-        shema = d.bool(forKey: "shema")
+        var p = d.data(forKey: "prayerPlans").flatMap { try? JSONDecoder().decode([String: PrayerPlan].self, from: $0) } ?? [:]
+        if p.isEmpty && d.bool(forKey: "shema") { p["shema"] = PrayerPlan(on: true) } // the earlier Shema-only switch
+        plans = p
+        lastCall = d.object(forKey: "lastCall") as? Bool ?? true
+        shemaMA = d.bool(forKey: "shemaMA")
+        prayed = d.dictionary(forKey: "prayed") as? [String: [String]] ?? [:]
         newPosts = d.object(forKey: "newPosts") as? Bool ?? true
     }
 
@@ -152,6 +160,15 @@ final class Local {
     }
 
     // ---- helpers ----
+    func plan(_ p: Davening) -> PrayerPlan { plans[p.rawValue] ?? .standard(p) }
+    var prayersOn: Int { Davening.allCases.filter { plan($0).on }.count }
+    func didPray(_ p: Davening, _ iso: String) -> Bool { prayed[iso]?.contains(p.rawValue) == true }
+    func setPrayed(_ p: Davening, _ iso: String, _ on: Bool) {
+        var all = prayed.filter { $0.key >= Day.add(iso, -7) }
+        all[iso] = (all[iso] ?? []).filter { $0 != p.rawValue } + (on ? [p.rawValue] : [])
+        prayed = all
+    }
+
     func toggleSaved(_ id: String) {
         saved = saved.contains(id) ? saved.filter { $0 != id } : [id] + saved
     }

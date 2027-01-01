@@ -1,7 +1,7 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Settings: your account and posting, admin tools, the Siddur, pop-ups, reminders, and about.
+/// Settings: your account and posting, admin tools, notifications, the Siddur, Home, and about.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Local.self) private var local
@@ -9,6 +9,11 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var apps: [Account]?
+
+    private var remindersOn: String {
+        let n = local.prayersOn + (local.candles ? 1 : 0) + local.follows.count
+        return n == 0 ? "Off" : "\(n) on"
+    }
 
     var body: some View {
         @Bindable var local = local
@@ -31,31 +36,31 @@ struct SettingsView: View {
                         }
                     } else {
                         NavigationLink { AccountView() } label: {
-                            Label { VStack(alignment: .leading) { Text("Make an account"); Text("To post events and announcements").font(.caption).foregroundStyle(Color.sub) } } icon: { Image(systemName: "person.crop.circle.badge.plus") }
+                            Label { VStack(alignment: .leading) { Text("Make an account"); Text("For shuls and groups that want to post").font(.caption).foregroundStyle(Color.sub) } } icon: { Image(systemName: "person.crop.circle.badge.plus") }
                         }
                     }
                 }
 
-                Section("Posting") {
-                    if store.canPost {
-                        Button { dismiss(); router.addPost = .init() } label: { Label("New post", systemImage: "plus.circle") }
-                        NavigationLink { MyPostsView() } label: { Label("My posts", systemImage: "doc.text") }
-                    } else if let app = store.account?.app {
-                        switch app.status {
-                        case "pending": Label("Your request to post is waiting for an admin.", systemImage: "hourglass").foregroundStyle(Color.sub)
-                        case "denied", "revoked":
-                            VStack(alignment: .leading, spacing: 4) {
-                                Label(app.status == "denied" ? "Your request to post was turned down." : "Posting was turned off for your account.", systemImage: "xmark.circle").foregroundStyle(Color.coral)
-                                if let n = app.note, !n.isEmpty { Text(n).font(.footnote).foregroundStyle(Color.sub) }
+                if store.account != nil || store.canPost {
+                    Section("Posting") {
+                        if store.canPost {
+                            Button { dismiss(); router.addPost = .init() } label: { Label("New post", systemImage: "plus.circle") }
+                            NavigationLink { MyPostsView() } label: { Label("My posts", systemImage: "doc.text") }
+                        } else if let app = store.account?.app {
+                            switch app.status {
+                            case "pending": Label("Your request to post is waiting for an admin.", systemImage: "hourglass").foregroundStyle(Color.sub)
+                            case "denied", "revoked":
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Label(app.status == "denied" ? "Your request to post was turned down." : "Posting was turned off for your account.", systemImage: "xmark.circle").foregroundStyle(Color.coral)
+                                    if let n = app.note, !n.isEmpty { Text(n).font(.footnote).foregroundStyle(Color.sub) }
+                                }
+                                NavigationLink("Apply again") { ApplyView() }
+                            default: EmptyView()
                             }
-                            NavigationLink("Apply again") { ApplyView() }
-                        default: EmptyView()
+                            NavigationLink { MyPostsView() } label: { Label("My posts", systemImage: "doc.text") }
+                        } else {
+                            NavigationLink { ApplyView() } label: { Label("Apply to post", systemImage: "megaphone") }
                         }
-                        NavigationLink { MyPostsView() } label: { Label("My posts", systemImage: "doc.text") }
-                    } else if store.account != nil {
-                        NavigationLink { ApplyView() } label: { Label("Apply to post", systemImage: "megaphone") }
-                    } else {
-                        NavigationLink { AccountView() } label: { Label("Run a shul or group? Sign up to post", systemImage: "megaphone") }
                     }
                 }
 
@@ -71,6 +76,17 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    NavigationLink { RemindersView() } label: {
+                        LabeledContent { Text(remindersOn) } label: { Label("Reminders", systemImage: "bell") }
+                    }
+                    Toggle(isOn: Binding(get: { local.newPosts }, set: { on in Task {
+                        if !(await NewPosts.set(on)) { local.newPosts = false; Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to hear about new posts.") }
+                    } })) { Label("New posts", systemImage: "megaphone") }
+                } header: { Text("Notifications") } footer: {
+                    Text("Reminders for prayers, Shema, candles and your minyanim. New posts come with the flyer; your phone checks every so often, so one can arrive a little after it's posted.")
+                }
+
                 Section("Siddur") {
                     Picker("Nusach", selection: $local.nusach) {
                         ForEach(Nusach.all, id: \.id) { Text($0.en).tag($0.id) }
@@ -84,39 +100,6 @@ struct SettingsView: View {
                     Toggle("Mishnah of the day on Home", isOn: $local.mishnahBanner)
                     Toggle("Missed announcements", isOn: $local.missedBanner)
                 } header: { Text("Home") } footer: { Text("Missed announcements shows what's new when you open the app.") }
-
-                Section {
-                    Toggle("New posts", isOn: Binding(get: { local.newPosts }, set: { on in Task {
-                        if !(await NewPosts.set(on)) { local.newPosts = false; Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to hear about new posts.") }
-                    } }))
-                } header: { Text("Notifications") } footer: { Text("A notification with the flyer for each new event and announcement. Your phone checks for new posts every so often, so one can arrive a little after it is posted. Press and hold it to see the flyer big.") }
-
-                Section {
-                    Toggle("Candle lighting", isOn: Binding(get: { local.candles }, set: { on in Task {
-                        let got = await Reminders.shared.setCandles(on)
-                        if on && !got { Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to get reminders.") }
-                    } }))
-                    Toggle("Latest Shema", isOn: Binding(get: { local.shema }, set: { on in Task {
-                        let got = await Reminders.shared.setShema(on)
-                        if on && !got { Alerts.show("Notifications are off", "Turn them on for GN Events in Settings to get reminders.") }
-                    } }))
-                    Button("Notification settings") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
-                } header: { Text("Reminders") } footer: { Text("Candles: 30 minutes before lighting every Friday, and at sunset on each night of Chanukah. Shema: 30 minutes before the latest time (Gra) every weekday.") }
-
-                Section {
-                    ForEach(local.follows) { f in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(f.shul).font(.body.weight(.semibold))
-                                Text("\(f.kind.capitalized) · around \(clock(f.minutes))").font(.footnote).foregroundStyle(Color.sub)
-                            }
-                            Spacer()
-                            Button("Stop", role: .destructive) { Task { await Reminders.shared.unfollow(f) } }.buttonStyle(.borderless)
-                        }
-                    }
-                } header: { Text("Daily minyan reminders") } footer: {
-                    Text(local.follows.isEmpty ? "Tap any minyan and choose \"Remind me every day it meets\"." : "10 minutes before, at that day's time. Never on Shabbat or Yom Tov. Open the app at least once a week to keep them going.")
-                }
 
                 Section {
                     Label("Hold down on your Home Screen, tap Edit, then Add Widget, and search GN Events. On the Lock Screen, hold down and tap Customize.", systemImage: "square.grid.2x2").font(.subheadline)

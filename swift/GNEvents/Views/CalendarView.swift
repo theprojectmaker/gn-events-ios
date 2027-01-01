@@ -85,7 +85,7 @@ struct CalendarView: View {
                         HStack(spacing: 8) {
                             Text(z.hebrewHe).font(.he(17)).foregroundStyle(Color.sub)
                             Text("·").foregroundStyle(Color.sub)
-                            Text(z.hebrew).font(.subheadline).foregroundStyle(Color.sub)
+                            Text(z.hebrew.shown).font(.subheadline).foregroundStyle(Color.sub)
                         }
                     }
                 }
@@ -93,7 +93,7 @@ struct CalendarView: View {
 
                 if let z {
                     let tags: [String] = [holiday, (z.chanukah ?? 0) > 0 && holiday?.hasPrefix("Chanukah") != true ? "Chanukah \(z.chanukah!)" : nil,
-                                          z.parsha.map { "Parashat \($0)" }].compactMap { $0 }
+                                          z.parsha.map { "Parashat \($0)" }].compactMap { $0?.shown }
                     if !tags.isEmpty {
                         FlowLayout(spacing: 8) {
                             ForEach(tags, id: \.self) { t in
@@ -235,7 +235,7 @@ struct CalendarView: View {
         return HStack(spacing: 12) {
             Circle().fill(Color.coral).frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 1) {
-                Text(h.name).font(.headline).foregroundStyle(Color.ink)
+                Text(h.name.shown).font(.headline).foregroundStyle(Color.ink)
                 Text(dates).font(.footnote).foregroundStyle(Color.sub)
             }
             Spacer()

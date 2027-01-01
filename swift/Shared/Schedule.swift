@@ -92,7 +92,7 @@ struct DayZmanim {
     var times: [(label: String, min: Int)]
 
     func min(_ label: String) -> Int? { times.first { $0.label == label }?.min }
-    var special: String? { yomTov ?? parsha.map { "Parshat \($0)" } }
+    var special: String? { (yomTov ?? parsha.map { "Parashat \($0)" })?.shown }
 }
 
 enum Schedule {

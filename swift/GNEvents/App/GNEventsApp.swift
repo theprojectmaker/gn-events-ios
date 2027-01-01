@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         NewPosts.register()
+        Reminders.registerActions()
         return true
     }
 
@@ -34,7 +35,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let id = NewPosts.postId(response.notification.request.content.userInfo) else { return }
+        let info = response.notification.request.content.userInfo
+        if let p = (info["prayer"] as? String).flatMap(Davening.init), let iso = info["day"] as? String {
+            switch response.actionIdentifier {
+            case "done": await Reminders.shared.setPrayed(p, iso, true)
+            case "later": await Reminders.shared.later(p, iso)
+            case UNNotificationDismissActionIdentifier: break
+            default: await MainActor.run { Router.shared.settings = false; Router.shared.siddurRequested = p.siddur; Router.shared.tab = .siddur }
+            }
+            return
+        }
+        guard let id = NewPosts.postId(info) else { return }
         await MainActor.run {
             Task { await Store.shared.refresh(); Router.shared.open(post: id) }
         }
@@ -53,6 +64,7 @@ final class Router {
     var calendar = NavigationPath()
     var minyan = NavigationPath()
     var settings = false
+    var reminders = false
     var addPost: AddRequest?
     /// One-time requests from elsewhere in the app; the tab that handles one clears it.
     // Both jump to the top of the Minyan tab, so a shul page left open there doesn't hide them.
