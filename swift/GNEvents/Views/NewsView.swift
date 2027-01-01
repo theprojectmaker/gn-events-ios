@@ -1,54 +1,71 @@
 import SwiftUI
 
-/// The announcements library: what's new since your last visit, then older ones, then events that
-/// already happened.
+/// Every flyer, full size: announcements you haven't seen, coming events (soonest first), the other
+/// announcements, then events that already happened. A post tapped on Home or the Calendar lands here.
 struct NewsView: View {
     @Environment(Store.self) private var store
     @Environment(Local.self) private var local
     @Environment(Router.self) private var router
-    /// Kept for this visit, so the "New" marks stay while you read.
+    /// Kept for this visit, so the "New" ones stay on top while you read.
     @State private var since: String?
+    /// The flyer someone just jumped to: outlined for a moment.
+    @State private var lit: String?
 
     var body: some View {
         let ann = store.live.filter { !$0.isEvent }.starredFirst
         let fresh = since.map { s in ann.filter { $0.createdAt > s } } ?? []
         let older = ann.filter { p in !fresh.contains(p) }
-        let past = store.live.filter { $0.isEvent && $0.isPast }.sorted { ($0.lastDay ?? "") > ($1.lastDay ?? "") }
+        let events = store.live.filter(\.isEvent)
+        let coming = events.filter { !$0.isPast }.sorted { a, b in
+            (a.date ?? "9999") != (b.date ?? "9999") ? (a.date ?? "9999") < (b.date ?? "9999") : (Post.minutes(a.time) ?? -1) < (Post.minutes(b.time) ?? -1)
+        }
+        let past = events.filter(\.isPast).sorted { ($0.lastDay ?? "") > ($1.lastDay ?? "") }
 
-        List {
-            if !fresh.isEmpty {
-                Section {
-                    ForEach(fresh) { row($0, new: true) }
-                } header: { Eyebrow(text: "New since your last visit · \(fresh.count)", color: .coral) }
+        ScrollViewReader { page in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    flyers("New since your last visit", fresh)
+                    flyers("Upcoming events", coming)
+                    flyers("Announcements", older)
+                    flyers("Past events", past)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 18)
+                .padding(.bottom, 30)
             }
-            if !older.isEmpty {
-                Section { ForEach(older) { row($0, new: false) } } header: { Eyebrow(text: fresh.isEmpty ? "Announcements" : "Earlier") }
-            }
-            if !past.isEmpty {
-                Section {
-                    ForEach(past) { p in
-                        NavigationLink(value: Route.post(p.id)) {
-                            HStack(spacing: 12) {
-                                Text(p.dateRange).font(.footnote.weight(.semibold)).foregroundStyle(Color.sub).frame(width: 92, alignment: .leading)
-                                Text(p.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.sub).lineLimit(1)
-                            }
-                        }
-                        .listRowBackground(Color.card)
-                    }
-                } header: { Eyebrow(text: "Past events") }
+            .task(id: router.newsRequested) {
+                guard let want = router.newsRequested else { return }
+                while !store.ready { // opened before the posts have loaded
+                    do { try await Task.sleep(for: .seconds(0.2)) } catch { return }
+                }
+                if store.live.contains(where: { $0.id == want.post }) {
+                    try? await Task.sleep(for: .seconds(0.1))
+                    page.scrollTo(want.post, anchor: .top)
+                    withAnimation { lit = want.post }
+                    // Once more when the flyers above it have taken their real height.
+                    try? await Task.sleep(for: .seconds(0.5))
+                    guard !Task.isCancelled else { return }
+                    withAnimation { page.scrollTo(want.post, anchor: .top) }
+                    try? await Task.sleep(for: .seconds(1.2))
+                    guard !Task.isCancelled else { return }
+                    withAnimation { lit = nil }
+                } else {
+                    router.news.append(Route.post(want.post))
+                }
+                router.newsRequested = nil
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
         .background(Color.bg)
         .overlay {
-            if ann.isEmpty && past.isEmpty {
-                ContentUnavailableView(store.ready ? "No announcements yet" : "Loading…", systemImage: "megaphone",
+            if ann.isEmpty && events.isEmpty {
+                ContentUnavailableView(store.ready ? "No flyers yet" : "Loading…", systemImage: "megaphone",
                                        description: Text(store.ready ? "When someone posts one, it shows up here." : ""))
             }
         }
         .refreshable { await store.refresh() }
-        .topBar("News")
+        .topBar("News") {
+            if store.canPost { TopBarButton(icon: "plus", label: "New post") { router.addPost = .init() } }
+        }
         .onAppear {
             if since == nil { since = local.seenAt }
             local.markSeen(newest: ann.first?.createdAt)
@@ -59,28 +76,21 @@ struct NewsView: View {
         }
     }
 
-    private func row(_ p: Post, new: Bool) -> some View {
-        NavigationLink(value: Route.post(p.id)) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        if new { Circle().fill(Color.coral).frame(width: 8, height: 8) }
-                        Text([ago(p.createdAt), p.host ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.caption.weight(.semibold)).foregroundStyle(Color.sub).lineLimit(1)
-                    }
-                    HStack(spacing: 6) {
-                        if p.isStarred { Image(systemName: "star.fill").font(.footnote).foregroundStyle(Color(hex: 0xFFC95C)) }
-                        Text(p.title).font(.headline).foregroundStyle(Color.ink)
-                    }
-                    if !p.text.isEmpty { Text(p.text).font(.subheadline).foregroundStyle(Color.sub).lineLimit(2) }
-                    Byline(post: p, font: .caption)
+    @ViewBuilder private func flyers(_ title: String, _ posts: [Post]) -> some View {
+        if !posts.isEmpty {
+            SectionHeader(title: title).padding(.top, 8).padding(.bottom, -16)
+            ForEach(posts) { p in
+                NavigationLink(value: Route.post(p.id)) {
+                    PosterCard(post: p, full: true)
+                        .padding(8)
+                        .overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Color.teal, lineWidth: 3).opacity(lit == p.id ? 1 : 0) }
+                        .padding(-8)
                 }
-                Spacer(minLength: 0)
-                if let u = p.imageURL { Thumb(url: u, size: 64) }
+                .buttonStyle(.plain)
+                .padding(.top, 14) // room above the flyer when the page jumps to it
+                .id(p.id)
             }
-            .padding(.vertical, 4)
         }
-        .listRowBackground(Color.card)
     }
 }
 

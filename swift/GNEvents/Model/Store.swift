@@ -50,7 +50,21 @@ final class Store {
     /// (An admin code from the old app still works on phones that already had one.)
     var admin: Bool { adminCode != nil || account?.role == "admin" }
     var canPost: Bool { admin || account?.role == "poster" }
-    var live: [Post] { posts.filter { !$0.isPending } }
+    var live: [Post] {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-sampleEvents") { return posts.filter { !$0.isPending } + samples }
+        #endif
+        return posts.filter { !$0.isPending }
+    }
+    #if DEBUG
+    /// `-sampleEvents`: made-up coming events, only on this device, to see the pages with something on them.
+    private var samples: [Post] {
+        (1...4).map { i in
+            Post(id: "sample\(i)", kind: "event", title: "Sample event \(i)", body: "Only for testing.", date: Day.add(Day.iso(), i * 2), time: "7:30 PM",
+                 location: "Sample hall", image: i == 3 ? nil : posts.first { $0.image != nil }?.image, createdAt: "2026-12-20T12:00:00Z", status: "live")
+        }
+    }
+    #endif
     var pending: [Post] { posts.filter(\.isPending) }
 
     private static let offline = "No internet connection. Try again when you're online."

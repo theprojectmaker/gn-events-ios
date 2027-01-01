@@ -46,7 +46,7 @@ struct HomeView: View {
                 } else {
                     VStack(spacing: 26) {
                         ForEach(shown) { p in
-                            NavigationLink(value: Route.post(p.id)) { PosterCard(post: p, compact: true) }.buttonStyle(.plain)
+                            Button { router.flyer(p.id) } label: { PosterCard(post: p, compact: true) }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -169,7 +169,7 @@ struct ComingUp: View {
                 ForEach(Array(list.prefix(max).enumerated()), id: \.element.id) { i, p in
                     let d = first(p)
                     let label = d == today ? "Today" : d == tomorrow ? "Tomorrow" : Day.fmt(d, "EEEE")
-                    NavigationLink(value: Route.post(p.id)) {
+                    Button { router.flyer(p.id) } label: {
                         HStack(spacing: 12) {
                             VStack(spacing: 0) {
                                 Text(Day.fmt(d, "MMM").uppercased()).font(.caption2.weight(.bold)).foregroundStyle(d == today ? .black : Color.coral)

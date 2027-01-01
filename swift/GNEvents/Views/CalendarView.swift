@@ -146,7 +146,7 @@ struct CalendarView: View {
                 } else {
                     VStack(spacing: 0) {
                         ForEach(Array(dayPosts.enumerated()), id: \.element.id) { i, p in
-                            NavigationLink(value: Route.post(p.id)) {
+                            Button { router.flyer(p.id) } label: {
                                 HStack(spacing: 12) {
                                     Thumb(url: p.imageURL, tint: p.tint, size: 56)
                                     VStack(alignment: .leading, spacing: 2) {

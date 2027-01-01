@@ -72,6 +72,17 @@ final class Router {
     var siddurRequested: String?  // Home opened a prayer: its id, or "mishnah"
     var minyanRequested: String? { didSet { if minyanRequested != nil { minyan = NavigationPath() } } }  // the Calendar's "Minyanim" was tapped: the day to show
 
+    /// A flyer to jump to on the News page. Each tap is a new request, so the same one can be tapped twice.
+    var newsRequested: FlyerRequest?
+    struct FlyerRequest: Equatable { let id = UUID(); let post: String }
+
+    /// Go to the News page, at this post's full flyer.
+    func flyer(_ id: String) {
+        news = NavigationPath()
+        newsRequested = FlyerRequest(post: id)
+        tab = .news
+    }
+
     struct AddRequest: Identifiable { let id = UUID(); var editId: String? }
 
     /// Open a post from anywhere (the missed-announcements sheet, say), on the tab that is showing.

@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 
 /// Feed card. Events show the whole flyer (never cropped); announcements are a compact notice.
@@ -7,9 +8,11 @@ struct PosterCard: View {
     var picture: UIImage? = nil
     /// Home's list: announcements as one short row with a small picture; tapping opens the whole flyer.
     var compact = false
+    /// The News page: every post, announcements too, as its whole flyer with the text under it.
+    var full = false
 
     var body: some View {
-        if post.isEvent { event } else if compact && picture == nil { row } else { notice }
+        if post.isEvent || full { event } else if compact && picture == nil { row } else { notice }
     }
 
     private var row: some View {
@@ -46,10 +49,14 @@ struct PosterCard: View {
                 Text(post.title)
                     .font(.system(size: 34, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .bottomLeading)
+                    .multilineTextAlignment(.leading)
                     .padding(22)
-                    .aspectRatio(1.3, contentMode: .fit)
+                    .frame(maxWidth: .infinity, minHeight: 220, alignment: .bottomLeading)
                     .background(Color(hex: post.tint), in: .rect(cornerRadius: 24))
+            }
+            if full && !post.isEvent {
+                Text("ANNOUNCEMENT\(post.host.map { " · \($0.uppercased())" } ?? "")")
+                    .font(.caption2.weight(.bold)).tracking(1.3).foregroundStyle(Color.teal).lineLimit(1).padding(.top, 14).padding(.horizontal, 2)
             }
             FlowLayout(spacing: 8) {
                 if post.isStarred { StarTag() }
@@ -62,6 +69,7 @@ struct PosterCard: View {
             .padding(.horizontal, 2)
             if post.imageURL != nil || picture != nil { Text(post.title).font(.headline).foregroundStyle(Color.ink).padding(.top, 8).padding(.horizontal, 2) }
             if let l = post.location, !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(Color.sub).padding(.top, 3).padding(.horizontal, 2) }
+            if full && !post.text.isEmpty { Text(post.text).font(.subheadline).foregroundStyle(Color.sub).lineLimit(4).multilineTextAlignment(.leading).padding(.top, 4).padding(.horizontal, 2) }
             Byline(post: post).padding(.top, 4).padding(.horizontal, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -93,17 +101,46 @@ struct PosterCard: View {
 struct Flyer: View {
     let url: URL
     let ratio: Double
+    @State private var image: UIImage?
+    @State private var failed = false
     var body: some View {
+        let shown = image ?? FlyerImages.cached(url)
         Color.card
-            .aspectRatio(ratio, contentMode: .fit)
+            // The picture's own shape once it has loaded: the whole flyer shows, with nothing cut off.
+            .aspectRatio(shown.map { $0.size.width / $0.size.height } ?? ratio, contentMode: .fit)
             .overlay {
-                AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
-                    if let img = phase.image { img.resizable().scaledToFill() }
-                    else if phase.error != nil { Image(systemName: "photo").foregroundStyle(Color.sub) }
-                    else { ProgressView() }
-                }
+                if let shown { Image(uiImage: shown).resizable().scaledToFill().transition(.opacity) }
+                else if failed { Image(systemName: "photo").foregroundStyle(Color.sub) }
+                else { ProgressView() }
             }
             .clipped()
+            .task(id: url) {
+                failed = false
+                let got = await FlyerImages.load(url)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.2)) { image = got; failed = got == nil }
+            }
+    }
+}
+
+/// Flyers, made small enough for the screen: some are 15 megapixels, and a page of those fills the phone's memory.
+enum FlyerImages {
+    private static let memory: NSCache<NSURL, UIImage> = { let c = NSCache<NSURL, UIImage>(); c.totalCostLimit = 120 << 20; return c }()
+    static func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
+
+    static func load(_ url: URL) async -> UIImage? {
+        if let hit = cached(url) { return hit }
+        guard let (data, r) = try? await URLSession.shared.data(from: url), (r as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { return nil }
+        let img = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let src = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+                  let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: 2000,
+                  ] as CFDictionary) else { return nil }
+            return UIImage(cgImage: cg)
+        }.value
+        if let img, let cg = img.cgImage { memory.setObject(img, forKey: url as NSURL, cost: cg.bytesPerRow * cg.height) }
+        return img
     }
 }
 
