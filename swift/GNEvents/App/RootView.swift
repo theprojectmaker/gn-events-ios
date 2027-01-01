@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(Local.self) private var local
     @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var leftAt: Date?
     @State private var missedCheck = 1
 
@@ -29,6 +30,7 @@ struct RootView: View {
                 SiddurView()
             }
         }
+        .transaction { if reduceMotion { $0.animation = nil } }
         .onOpenURL { url in // from a widget
             guard url.scheme == "gnevents" else { return }
             router.settings = false
@@ -65,6 +67,7 @@ struct RootView: View {
             // Testing only: `xcrun simctl launch <device> com.solyapps.gnevents -addPost` opens the post form.
             if ProcessInfo.processInfo.arguments.contains("-addPost") { router.addPost = .init() }
             if ProcessInfo.processInfo.arguments.contains("-parasha") { router.siddurRequested = "parasha"; router.tab = .siddur }
+            if ProcessInfo.processInfo.arguments.contains("-settings") { router.settings = true }
             // `-testNewPost`: forget the newest post, then check, so its notification shows.
             if ProcessInfo.processInfo.arguments.contains("-testNewPost") {
                 UNUserNotificationCenter.current().removeAllDeliveredNotifications()
@@ -79,6 +82,7 @@ struct RootView: View {
             await Reminders.shared.reload() // so bells show at once, before anything loads
             await store.refresh()
             await store.refreshAccount()
+            await store.sendReports()
             await NewPosts.start()
             await Site.refreshWeek()
             await Reminders.shared.topUp()
@@ -88,7 +92,7 @@ struct RootView: View {
         .onChange(of: phase) { _, p in
             if p == .background { leftAt = Date(); NewPosts.schedule() }
             if p == .active {
-                Task { await store.refresh(); await Site.refreshWeek(); await Reminders.shared.topUp() }
+                Task { await store.refresh(); await store.sendReports(); await Site.refreshWeek(); await Reminders.shared.topUp() }
                 // coming back after 20 minutes counts as opening the app again
                 if let leftAt, Date().timeIntervalSince(leftAt) > 20 * 60 { missedCheck += 1 }
             }

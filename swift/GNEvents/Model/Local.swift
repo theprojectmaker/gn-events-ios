@@ -93,7 +93,6 @@ final class Local {
 
     var saved: [String] { didSet { d.set(saved, forKey: "saved") } }
     var myShuls: [String] { didSet { d.set(myShuls, forKey: "myShuls") } }
-    var mishnahBanner: Bool { didSet { d.set(mishnahBanner, forKey: "mishnahBanner") } }
     var missedBanner: Bool { didSet { d.set(missedBanner, forKey: "missedBanner") } }
     var textSize: String { didSet { d.set(textSize, forKey: "textSize") } } // s | m | l
     var welcomed: Bool { didSet { d.set(welcomed, forKey: "welcomed") } }
@@ -116,7 +115,6 @@ final class Local {
         if !d.bool(forKey: "migrated") { Local.migrate(d) }
         saved = d.stringArray(forKey: "saved") ?? []
         myShuls = d.stringArray(forKey: "myShuls") ?? []
-        mishnahBanner = d.object(forKey: "mishnahBanner") as? Bool ?? true
         missedBanner = d.object(forKey: "missedBanner") as? Bool ?? true
         textSize = d.string(forKey: "textSize") ?? "m"
         welcomed = d.bool(forKey: "welcomed")
@@ -148,9 +146,8 @@ final class Local {
         if let v = Legacy.value("gnevents.welcome.v1") { d.set(v == "1", forKey: "welcomed") }
         if let v = Legacy.value("gnevents.annSeen.v1") { d.set(v, forKey: "seenAt") }
         if let v = Legacy.value("gnevents.reminders.candles") { d.set(v == "1", forKey: "candles") }
-        struct Prefs: Decodable { var mishnahBanner: Bool?; var missedBanner: Bool?; var textSize: String? }
+        struct Prefs: Decodable { var missedBanner: Bool?; var textSize: String? }
         if let p = Legacy.json("gnevents.prefs.v1", as: Prefs.self) {
-            if let v = p.mishnahBanner { d.set(v, forKey: "mishnahBanner") }
             if let v = p.missedBanner { d.set(v, forKey: "missedBanner") }
             if let v = p.textSize { d.set(v, forKey: "textSize") }
         }

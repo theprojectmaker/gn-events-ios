@@ -43,7 +43,7 @@ struct CalendarView: View {
                     Button { shift(-1) } label: { Image(systemName: "chevron.left") }.buttonStyle(.bordered).buttonBorderShape(.circle)
                         .accessibilityLabel("Previous month")
                     Spacer()
-                    Text(Day.fmt(month, "MMMMyyyy")).font(.display(22)).foregroundStyle(Color.ink).contentTransition(.numericText())
+                    Text(Day.fmt(month, "MMMMyyyy")).font(.display(22)).foregroundStyle(Color.ink).multilineTextAlignment(.center).contentTransition(.numericText())
                     Spacer()
                     Button { shift(1) } label: { Image(systemName: "chevron.right") }.buttonStyle(.bordered).buttonBorderShape(.circle)
                         .accessibilityLabel("Next month")
@@ -65,15 +65,16 @@ struct CalendarView: View {
                         }
                     }
                 }
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge) // seven to a row
                 .padding(8)
                 .card(radius: 26)
                 .gesture(DragGesture(minimumDistance: 30).onEnded { v in
                     if abs(v.translation.width) > abs(v.translation.height) { shift(v.translation.width < 0 ? 1 : -1) }
                 })
 
-                HStack(spacing: 18) {
+                SideBySide(spacing: 18) {
                     legend(AnyView(Circle().fill(Color.coral).frame(width: 6, height: 6)), "Holiday")
-                    legend(AnyView(Text("4:09").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.teal)), "Candle lighting")
+                    legend(AnyView(Text("4:09").font(.display(10)).foregroundStyle(Color.teal)), "Candle lighting")
                     legend(AnyView(Circle().fill(Color.teal).frame(width: 6, height: 6)), "Post")
                 }
                 .frame(maxWidth: .infinity)
@@ -152,7 +153,7 @@ struct CalendarView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(p.title).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
                                         let info = [p.timeRange, p.location ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-                                        if !info.isEmpty { Text(info).font(.footnote).foregroundStyle(Color.sub).lineLimit(1) }
+                                        if !info.isEmpty { Text(info).font(.footnote).foregroundStyle(Color.sub).oneLine() }
                                     }
                                     Spacer(minLength: 0)
                                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
@@ -207,13 +208,13 @@ struct CalendarView: View {
         return Button { withAnimation(.snappy) { picked = iso } } label: {
             VStack(spacing: 1) {
                 Text(String(Int(iso.suffix(2)) ?? 0))
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.display(16))
                     .foregroundStyle(on ? .black : Color.ink)
                     .frame(width: 38, height: 38)
                     .background { if on { Circle().fill(Color.teal) } else if iso == today { Circle().strokeBorder(Color.teal, lineWidth: 1.5) } }
                 HStack(spacing: 3) {
                     if let candle {
-                        Text(clock(candle.min).replacingOccurrences(of: " PM", with: "")).font(.system(size: 10, weight: .semibold)).foregroundStyle(on ? Color.ink : Color.teal)
+                        Text(clock(candle.min).replacingOccurrences(of: " PM", with: "")).font(.display(10)).foregroundStyle(on ? Color.ink : Color.teal)
                     } else {
                         if Schedule.holiday(iso) != nil { Circle().fill(Color.coral).frame(width: 5, height: 5) }
                         if marked { Circle().fill(Color.teal).frame(width: 5, height: 5) }

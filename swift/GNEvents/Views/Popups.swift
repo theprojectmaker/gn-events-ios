@@ -12,7 +12,7 @@ struct WelcomeView: View {
             ScrollView {
             VStack(alignment: .leading, spacing: 0) {
             Image("Logo").resizable().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 18)).padding(.top, 30)
-            Text("Welcome to GN Events").font(.display(32)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7).padding(.top, 20)
+            Text("Welcome to GN Events").font(.display(32)).foregroundStyle(Color.ink).oneLine().minimumScaleFactor(0.7).padding(.top, 20)
             Text("What's happening in Great Neck, and the times you need, in one app.").font(.title3).foregroundStyle(Color.sub).padding(.top, 6)
             VStack(alignment: .leading, spacing: 18) {
                 row("calendar", "Events and announcements", "Flyers from shuls and groups in Great Neck.")
@@ -91,7 +91,7 @@ struct MissedSheet: View {
                     HStack(spacing: 12) {
                         Thumb(url: p.imageURL, tint: p.tint, size: 52)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(p.title).font(.headline).foregroundStyle(Color.ink).lineLimit(1)
+                            Text(p.title).font(.headline).foregroundStyle(Color.ink).oneLine()
                             Text([ago(p.createdAt), p.host ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(Color.sub)
                         }
                         Spacer(minLength: 0)

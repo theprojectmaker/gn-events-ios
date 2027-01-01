@@ -24,9 +24,11 @@ struct RemindersView: View {
                 }
             }
 
+            TodayTicks()
+
             Section {
                 ForEach(Davening.allCases) { PlanRow(prayer: $0) }
-            } header: { Text("Prayers") } footer: {
+            } header: { Text("Remind me") } footer: {
                 Text("Times follow the zmanim for Great Neck each day. Never on Shabbat or Yom Tov.")
             }
 
@@ -40,7 +42,7 @@ struct RemindersView: View {
                         }
                     }
                 } footer: {
-                    Text("Last call is a second reminder \(Reminders.lastCallMinutes) minutes before the time ends. Tick a prayer off on Home, or hold down its reminder and tap \"I said it\", and it won't come.")
+                    Text("Last call is a second reminder \(Reminders.lastCallMinutes) minutes before the time ends. Tap \"I said it\" on Home, or hold down its reminder and tap \"I said it\", and it won't come.")
                 }
             }
 
@@ -153,72 +155,35 @@ private struct PlanRow: View {
     }
 }
 
-/// On Home: what there is to say today, by when, and a tick for what's done.
-struct PrayersCard: View {
-    let now: Date
+/// Today's prayers with a tick for what's said: tap to change one.
+private struct TodayTicks: View {
     @Environment(Local.self) private var local
-    @Environment(Router.self) private var router
 
     var body: some View {
-        let iso = Day.iso(now)
+        let now = Date(), iso = Day.iso(now)
         let list = Davening.allCases.compactMap { p in p.window(iso, magenAvraham: local.shemaMA).map { (p, $0) } }
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: "Today's prayers", action: local.prayersOn > 0 ? "Reminders" : nil) { router.reminders = true }
-                VStack(spacing: 0) {
-                    ForEach(Array(list.enumerated()), id: \.element.0) { i, x in
-                        row(x.0, x.1, iso)
-                            .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Color.line).frame(height: 0.5).padding(.leading, 52) } }
-                    }
-                    if local.prayersOn == 0 {
-                        // On at the usual times with one tap; the page that opens is where to change them.
-                        Button { Task { _ = await Reminders.shared.turnOnPrayers(); router.reminders = true } } label: {
-                            Label("Remind me, so I don't miss one", systemImage: "bell.fill")
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(.black)
-                                .frame(maxWidth: .infinity).frame(height: 44)
-                                .background(Color.teal, in: .capsule)
-                                .contentShape(.capsule)
+        if !Prayer.holy(now), !list.isEmpty {
+            Section {
+                ForEach(list, id: \.0) { p, w in
+                    let done = local.didPray(p, iso), over = w.end <= now
+                    Button { Task { await Reminders.shared.setPrayed(p, iso, !done) } } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(done ? Color.teal : Color.sub).accessibilityHidden(true)
+                            SideBySide {
+                                Text(p.name).foregroundStyle(Color.ink)
+                                Spacer(minLength: 0)
+                                Text(done ? "Said" : over ? "Ended \(at(w.end))" : w.start > now ? "From \(at(w.start))" : "Until \(at(w.end))").foregroundStyle(Color.sub)
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 14)
+                        .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
+                    .disabled(!done && w.start > now) // not before its time: ticking it off also stops its reminder
+                    .accessibilityHint(done ? "Marks it as not said" : "Marks it as said")
                 }
-                .card()
-            }
+            } header: { Text("Today") }
         }
     }
 
-    private func row(_ p: Davening, _ w: Davening.Window, _ iso: String) -> some View {
-        let done = local.didPray(p, iso), over = w.end <= now, open = w.start <= now && !over
-        let plan = local.plan(p), at = plan.date(w, on: iso)
-        return Button { Task { await Reminders.shared.setPrayed(p, iso, !done) } } label: {
-            HStack(spacing: 14) {
-                Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.title3)
-                    .foregroundStyle(done ? Color.teal : Color.sub.opacity(0.7)).contentTransition(.symbolEffect(.replace))
-                Text(p.name).font(.body.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
-                if plan.on && !done && at > now {
-                    HStack(spacing: 4) {
-                        Image(systemName: "bell.fill").imageScale(.small)
-                        Text(short(at).split(separator: " ")[0]).monospacedDigit()
-                    }
-                    .font(.caption.weight(.semibold)).foregroundStyle(Color.sub).lineLimit(1)
-                    .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Reminder at \(short(at))")
-                }
-                Spacer(minLength: 8)
-                Text(done ? "Done" : over ? "Ended \(short(w.end))" : p == .arvit && w.start > now ? "From \(short(w.start))" : "By \(short(w.end))")
-                    .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(open && !done ? Color.teal : Color.sub)
-                    .lineLimit(1).fixedSize()
-            }
-            .padding(.horizontal, 16).frame(height: 48)
-            .opacity(over && !done ? 0.5 : 1)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .allowsHitTesting(done || w.start <= now) // not before its time: ticking it off also stops its reminder
-        .sensoryFeedback(.success, trigger: done) { _, new in new }
-        .accessibilityHint(done ? "Marks it as not said" : "Marks it as said")
-    }
-
-    private func short(_ d: Date) -> String { clock(Follow.minutes(d)) }
+    private func at(_ d: Date) -> String { clock(Follow.minutes(d)) }
 }

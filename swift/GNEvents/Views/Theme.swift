@@ -5,7 +5,43 @@ extension Font {
     static func he(_ size: CGFloat, bold: Bool = false) -> Font {
         .custom(bold ? "NotoSerifHebrew-Bold" : "NotoSerifHebrew-Medium", size: size)
     }
-    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
+    /// Bold, in the Apple text style nearest to this size, so it grows with the text size set on the iPhone.
+    static func display(_ size: CGFloat) -> Font {
+        let style: Font.TextStyle = size >= 32 ? .largeTitle : size >= 26 ? .title : size >= 21 ? .title2 : size >= 19 ? .title3 : size >= 15 ? .callout : .caption2
+        return .system(style).weight(.bold)
+    }
+    /// Apple's font at a reader size, scaled with the iPhone's text size.
+    static func reader(_ size: CGFloat, bold: Bool = false) -> Font {
+        .system(size: UIFontMetrics.default.scaledValue(for: size), weight: bold ? .bold : .regular)
+    }
+}
+
+/// A very large number (the next minyan's time) that still grows with the iPhone's text size.
+private struct BigNumber: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    init(_ size: CGFloat) { _size = ScaledMetric(wrappedValue: size, relativeTo: .largeTitle) }
+    func body(content: Content) -> some View { content.font(.system(size: size, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5) }
+}
+
+/// One line, except with the very large accessibility text sizes: then it may wrap, so nothing is cut off.
+private struct OneLine: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var type
+    func body(content: Content) -> some View { content.lineLimit(type.isAccessibilitySize ? nil : 1) }
+}
+
+/// Side by side; one under the other with the very large accessibility text sizes.
+struct SideBySide<Content: View>: View {
+    var align: VerticalAlignment = .center
+    var spacing: CGFloat = 8
+    @ViewBuilder var content: () -> Content
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) { content() }.frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(alignment: align, spacing: spacing) { content() }
+        }
+    }
 }
 
 /// Small uppercase heading above a group, like iOS Settings.
@@ -17,6 +53,8 @@ struct Eyebrow: View {
             .font(.caption.weight(.bold))
             .tracking(1.2)
             .foregroundStyle(color)
+            .accessibilityLabel(text)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -32,6 +70,9 @@ struct CardBackground: ViewModifier {
 }
 
 extension View {
+    func bigNumber(_ size: CGFloat) -> some View { modifier(BigNumber(size)) }
+    func oneLine() -> some View { modifier(OneLine()) }
+
     func card(radius: CGFloat = 22, stroke: Color = .clear) -> some View { modifier(CardBackground(radius: radius, stroke: stroke)) }
 
     /// Real Liquid Glass on iOS 26 and later; a frosted material before that.

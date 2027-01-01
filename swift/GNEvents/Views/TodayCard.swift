@@ -33,14 +33,11 @@ struct TodayCard: View {
         // After nightfall today's times are all over, so the zmanim show tomorrow's.
         let late = z?.min("Tzet Hakokhavim").map { nowMin >= $0 } ?? false
 
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 16) {
             header(now, z, late: late)
             candles(now, z, nowMin)
             minyan(now)
-            if !Prayer.holy(now) {
-                PrayersCard(now: now)
-                QuickRow(now: now)
-            }
+            if !Prayer.holy(now) { PrayerNow(now: now) }
             if let tz = late ? Schedule.zmanim(Day.add(iso, 1)) : z {
                 zmanim(tz, late: late, nowMin: nowMin, iso: iso)
             }
@@ -53,11 +50,11 @@ struct TodayCard: View {
         VStack(alignment: .leading, spacing: 4) {
             if let hello { Text(hello).font(.subheadline.weight(.semibold)).foregroundStyle(Color.teal) }
             Text(Day.fmt(now, "EEEEMMMMd")).font(.display(24)).foregroundStyle(Color.ink)
-            HStack(spacing: 8) {
+            SideBySide {
                 // The Jewish day starts at nightfall, so the evening already has tomorrow's date.
                 if late, let t = Schedule.zmanim(Day.add(Day.iso(now), 1)) {
                     Text(t.hebrewHe).font(.he(17)).foregroundStyle(Color.sub)
-                    Text("from nightfall").font(.caption.weight(.semibold)).foregroundStyle(Color.sub.opacity(0.8))
+                    Text("from nightfall").font(.caption.weight(.semibold)).foregroundStyle(Color.sub)
                 } else if let z {
                     Text(z.hebrewHe).font(.he(17)).foregroundStyle(Color.sub)
                 }
@@ -90,55 +87,34 @@ struct TodayCard: View {
             let (time, ap) = next.timeParts
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Eyebrow(text: mine.isEmpty ? "Next minyan" : "Next at your shul\(local.myShuls.count > 1 ? "s" : "")", color: .teal)
-                        Spacer()
-                        Text(tomorrow ? "Tomorrow" : until(next.at, from: now))
-                            .font(.footnote.weight(.bold)).foregroundStyle(Color.teal)
-                            .contentTransition(.numericText())
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Color.teal.opacity(0.14), in: .capsule)
+                    VStack(alignment: .leading, spacing: 0) {
+                        SideBySide {
+                            Text(mine.isEmpty ? "Next minyan" : "Next at your shul\(local.myShuls.count > 1 ? "s" : "")")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.sub)
+                            Spacer(minLength: 0)
+                            Text(tomorrow ? "Tomorrow" : until(next.at, from: now))
+                                .font(.subheadline.weight(.bold)).foregroundStyle(Color.teal).contentTransition(.numericText())
+                        }
+                        SideBySide(align: .firstTextBaseline, spacing: 6) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(time).bigNumber(50)
+                                Text(ap).font(.title3.weight(.bold)).foregroundStyle(Color.sub)
+                            }
+                            Spacer(minLength: 0)
+                            Text(next.prayer).font(.title3.weight(.bold)).foregroundStyle(Color.teal)
+                        }
+                        .foregroundStyle(Color.ink)
+                        Text(next.shul).font(.headline).foregroundStyle(Color.ink)
+                        if !next.detail.isEmpty { Text(next.detail).font(.subheadline).foregroundStyle(Color.sub).padding(.top, 2) }
                     }
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(time).font(.system(size: 54, weight: .bold)).monospacedDigit()
-                        Text(ap).font(.title3.weight(.bold)).foregroundStyle(Color.sub)
-                        Spacer(minLength: 8)
-                        Text(next.prayer).font(.title3.weight(.bold)).foregroundStyle(Color.teal).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(Color.ink)
-                    .padding(.top, 4)
-                    Text(next.shul).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
-                    let sub = [next.detail.nilIfEmpty, Schedule.place(named: next.shul)?.shortAddress].compactMap { $0 }.joined(separator: " · ")
-                    if !sub.isEmpty { Text(sub).font(.footnote).foregroundStyle(Color.sub).lineLimit(1).padding(.top, 2) }
+                    .accessibilityElement(children: .combine)
                     NextActions(m: next, now: now).padding(.top, 14)
                 }
                 .padding(18)
-
-                // What comes after it, so missing one is no problem.
-                let after = list.dropFirst().prefix(2)
-                if !after.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(Array(after.enumerated()), id: \.offset) { _, m in
-                            Rectangle().fill(Color.teal.opacity(0.1)).frame(height: 1).padding(.horizontal, 14)
-                            MinyanRow(m: m, now: now, prayerFirst: m.prayer != next.prayer)
-                        }
-                    }
-                    .padding(.horizontal, 4)
-                }
-                Button { router.minyanRequested = Day.iso(next.at); router.tab = .minyan } label: {
-                    HStack(spacing: 4) {
-                        Text("All minyanim")
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold))
-                    }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.teal)
-                    .frame(maxWidth: .infinity).frame(height: 46)
-                    .background(Color.teal.opacity(0.07))
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
+                Rectangle().fill(Color.line).frame(height: 1)
+                LinkRow(title: "All minyanim") { router.minyanRequested = Day.iso(next.at); router.tab = .minyan }
             }
-            .background(LinearGradient(colors: [Color(hex: 0x1D3A3F), Color.card], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .clipShape(.rect(cornerRadius: 26, style: .continuous))
+            .card(radius: 24)
         }
     }
 
@@ -157,50 +133,54 @@ struct TodayCard: View {
     }
 
     private func banner(_ icon: String, _ label: String, _ time: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-            Text(label).font(.subheadline.weight(.bold))
-            Spacer()
-            Text(time).font(.system(size: 20, weight: .bold)).monospacedDigit()
+        SideBySide(spacing: 10) {
+            Image(systemName: icon).accessibilityHidden(true)
+            Text(label).font(.headline)
+            Spacer(minLength: 0)
+            Text(time).font(.display(20)).monospacedDigit()
         }
         .foregroundStyle(.black)
         .padding(.horizontal, 18).padding(.vertical, 14)
         .background(Color.teal, in: .rect(cornerRadius: 20, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Zmanim
 
-    private func zmanim(_ tz: DayZmanim, late: Bool, nowMin: Int, iso: String) -> some View {
-        let keys = [("Sunrise", "Sunrise", "sunrise"), ("Shema", "Latest Shema (Gra)", "book"),
-                    ("Sunset", "Shekiah", "sunset"), ("Nightfall", "Tzet Hakokhavim", "moon.stars")]
-        let shown = keys.compactMap { k in tz.min(k.1).map { (k.0, $0, k.2) } }
-        // The next one still ahead today; tomorrow's list has none picked out.
-        let nextIdx = late ? nil : shown.firstIndex { $0.1 > nowMin }
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: late ? "Tomorrow's zmanim" : "Zmanim", action: "All \(tz.times.count)") {
+    /// One line: the next of the zmanim people look up, and the way to all of them.
+    @ViewBuilder private func zmanim(_ tz: DayZmanim, late: Bool, nowMin: Int, iso: String) -> some View {
+        let keys = [("Sunrise", "Sunrise"), ("Latest Shema", "Latest Shema (Gra)"), ("Sunset", "Shekiah"), ("Nightfall", "Tzet Hakokhavim")]
+        let list = keys.compactMap { k in tz.min(k.1).map { (k.0, $0) } }
+        if let next = list.first(where: { late || $0.1 > nowMin }) {
+            LinkRow(title: "\(next.0)\(late ? " tomorrow" : "")", value: clock(next.1), hint: "Opens all zmanim") {
                 router.zmanimRequested = late ? Day.add(iso, 1) : iso
                 router.tab = .minyan
             }
-            HStack(spacing: 8) {
-                ForEach(Array(shown.enumerated()), id: \.offset) { i, z in
-                    let hot = i == nextIdx
-                    let past = !late && z.1 <= nowMin
-                    VStack(alignment: .leading, spacing: 6) {
-                        Image(systemName: z.2).font(.footnote.weight(.semibold)).frame(height: 18)
-                            .foregroundStyle(hot ? .black : Color.teal)
-                        Text(z.0).font(.caption.weight(.semibold))
-                            .foregroundStyle(hot ? .black.opacity(0.7) : Color.sub)
-                        Text(clock(z.1).replacingOccurrences(of: " AM", with: "").replacingOccurrences(of: " PM", with: ""))
-                            .font(.system(size: 19, weight: .bold)).monospacedDigit()
-                            .foregroundStyle(hot ? .black : Color.ink)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.vertical, 12)
-                    .background(hot ? Color.teal : Color.card, in: .rect(cornerRadius: 18, style: .continuous))
-                    .opacity(past ? 0.45 : 1)
-                }
-            }
+            .card()
         }
+    }
+}
+
+/// A plain row that leads somewhere.
+struct LinkRow: View {
+    let title: String
+    var value: String? = nil
+    var hint = ""
+    let tap: () -> Void
+    var body: some View {
+        Button(action: tap) {
+            HStack(spacing: 8) {
+                SideBySide {
+                    Text(title).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
+                    Spacer(minLength: 0)
+                    if let value { Text(value).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Color.teal) }
+                }
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 12).frame(minHeight: 50)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityHint(hint)
     }
 }
 
@@ -213,7 +193,7 @@ struct NextActions: View {
 
     var body: some View {
         let on = reminders.ids.contains(m.reminderId) || reminders.isDaily(m)
-        HStack(spacing: 8) {
+        SideBySide {
             if on || m.at.timeIntervalSince(now) > 11 * 60 {
                 pill(on ? "Reminder on" : "Remind me", on ? "bell.fill" : "bell", filled: on) {
                     Task {
@@ -234,74 +214,67 @@ struct NextActions: View {
         Button(action: tap) {
             Label(text, systemImage: icon).font(.subheadline.weight(.semibold))
                 .foregroundStyle(filled ? .black : Color.teal)
-                .frame(maxWidth: .infinity).frame(height: 42)
+                .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 46)
                 .background(filled ? Color.teal : Color.teal.opacity(0.14), in: .capsule)
         }
         .buttonStyle(.plain)
     }
 }
 
-/// One tap to what you daven now, and to bentching.
-struct QuickRow: View {
+/// What there is to say now (or next): by when, the Siddur, and a tick when it's said.
+/// The whole day's list is on the Reminders page.
+struct PrayerNow: View {
     let now: Date
+    @Environment(Local.self) private var local
     @Environment(Router.self) private var router
 
     var body: some View {
-        let id = Prayer.current(now)
-        HStack(spacing: 8) {
-            tile(id, "Daven now", hot: true)
-            tile("bentching", "After a meal", hot: false)
+        let iso = Day.iso(now)
+        let list = Davening.allCases.compactMap { p in p.window(iso, magenAvraham: local.shemaMA).map { (p, $0) } }
+        if let (p, w) = list.first(where: { !local.didPray($0.0, iso) && $0.1.end > now }) {
+            let open = w.start <= now
+            VStack(alignment: .leading, spacing: 14) {
+                SideBySide {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.name).font(.title2.weight(.bold)).foregroundStyle(Color.ink)
+                        Text(open ? "Until \(clock(Follow.minutes(w.end)))" : "From \(clock(Follow.minutes(w.start)))").font(.subheadline).foregroundStyle(Color.sub)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 0)
+                    reminders
+                }
+                SideBySide {
+                    button("Open Siddur", "book.fill", filled: true) { router.siddurRequested = p.siddur; router.tab = .siddur }
+                    // Not before its time: ticking it off also stops its reminder.
+                    if open { button("I said it", "checkmark", filled: false) { Task { await Reminders.shared.setPrayed(p, iso, true) } } }
+                }
+            }
+            .padding(18)
+            .card(radius: 24)
+            .sensoryFeedback(.success, trigger: p)
+        } else if !list.isEmpty {
+            LinkRow(title: "Today's prayers", value: "Finished") { router.reminders = true }.card()
         }
     }
 
-    private func tile(_ id: String, _ top: String, hot: Bool) -> some View {
-        let name = serviceName(id, "", fallback: ["shacharit": "Shacharit", "mincha": "Mincha", "bentching": "Birkat Hamazon"][id] ?? id)
-        return Button { router.siddurRequested = id; router.tab = .siddur } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text(top).font(.caption.weight(.semibold)).foregroundStyle(hot ? Color.onTeal : Color.sub)
-                    Spacer()
-                    Image(systemName: "book.fill").font(.caption).foregroundStyle(hot ? Color.onTeal : Color.teal)
-                }
-                Text(name.he).font(.he(22, bold: true)).foregroundStyle(hot ? .black : Color.ink).lineLimit(1).minimumScaleFactor(0.7)
-                Text(name.en).font(.footnote.weight(.semibold)).foregroundStyle(hot ? Color.onTeal : Color.sub)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hot ? Color.teal : Color.card, in: .rect(cornerRadius: 20, style: .continuous))
-            .contentShape(.rect)
+    private var reminders: some View {
+        let on = local.prayersOn > 0
+        return Button {
+            if on { router.reminders = true } else { Task { _ = await Reminders.shared.turnOnPrayers(); router.reminders = true } }
+        } label: {
+            Label(on ? "Reminders" : "Remind me", systemImage: on ? "bell.fill" : "bell").font(.subheadline.weight(.semibold)).foregroundStyle(Color.teal)
+                .frame(minHeight: 44).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(top): \(name.en)")
     }
-}
 
-/// Today's Mishnah, one tap from Home.
-struct MishnahCard: View {
-    @Environment(Router.self) private var router
-    @State private var m: DailyMishnah?
-
-    var body: some View {
-        VStack {
-            if let m {
-                Button { router.siddurRequested = "mishnah"; router.tab = .siddur } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "book.pages").font(.title3).foregroundStyle(Color.teal)
-                            .frame(width: 44, height: 44).background(Color.teal.opacity(0.14), in: .circle)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Mishnah of the day · \(m.title)").font(.subheadline.weight(.bold)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8)
-                            Text(m.preview(90)).font(.footnote).foregroundStyle(Color.sub).lineLimit(2).multilineTextAlignment(.leading)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
-                    }
-                    .padding(14).card().contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .padding(.bottom, 30)
-            }
+    private func button(_ text: String, _ icon: String, filled: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Label(text, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(filled ? .black : Color.teal)
+                .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 46)
+                .background(filled ? Color.teal : Color.teal.opacity(0.14), in: .capsule)
         }
-        .task(id: Day.iso()) { m = await DailyMishnah.load() }
+        .buttonStyle(.plain)
     }
 }
 
@@ -312,7 +285,7 @@ struct SectionHeader: View {
     var tap: () -> Void = {}
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.title3.weight(.bold)).foregroundStyle(Color.ink)
+            Text(title).font(.title3.weight(.bold)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
             Spacer()
             if let action {
                 Button(action: tap) {
@@ -322,6 +295,7 @@ struct SectionHeader: View {
                     }
                 }
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Color.teal)
+                .frame(minHeight: 44)
             }
         }
     }

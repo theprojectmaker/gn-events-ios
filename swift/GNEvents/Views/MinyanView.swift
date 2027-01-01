@@ -73,7 +73,7 @@ struct MinyanView: View {
                                 Text("NEXT MINYAN\(mineOn ? " AT YOUR SHULS" : "")\(next.tomorrow ? " · TOMORROW" : "")")
                                     .font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(Color(hex: 0x2A6670))
                                 let (t, ap) = hero.timeParts
-                                (Text(t).font(.system(size: 46, weight: .bold)) + Text(" \(ap)").font(.system(size: 18, weight: .semibold)).foregroundColor(Color(hex: 0x2A6670)))
+                                (Text(t).font(.system(.largeTitle, weight: .heavy)) + Text(" \(ap)").font(.display(18)).foregroundColor(Color(hex: 0x2A6670)))
                                     .foregroundStyle(.black)
                                 Text(hero.shul).font(.headline).foregroundStyle(.black).multilineTextAlignment(.center)
                                 Text(hero.prayer + (hero.detail.isEmpty ? "" : " · \(hero.detail)")).font(.subheadline.weight(.semibold)).foregroundStyle(Color(hex: 0x2A6670))
@@ -157,7 +157,7 @@ struct MinyanView: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     (local.isMine(p.name) ? Text(Image(systemName: "star.fill")).foregroundColor(.teal) + Text(" ") : Text(""))
                                         + Text(p.name).foregroundColor(.ink)
-                                    Text(p.shortAddress).font(.caption).foregroundStyle(Color.sub).lineLimit(1)
+                                    Text(p.shortAddress).font(.caption).foregroundStyle(Color.sub).oneLine()
                                 }
                                 .font(.subheadline.weight(.semibold))
                                 Spacer()
@@ -196,15 +196,15 @@ struct MinyanRow: View {
 
     var body: some View {
         Button { asking = true } label: {
-            HStack(spacing: 14) {
+            SideBySide(spacing: 14) {
                 let (t, ap) = m.timeParts
-                (Text(t).font(.system(size: 16, weight: .bold)).foregroundColor(hot ? .black : .teal)
+                (Text(t).font(.display(16)).foregroundColor(hot ? .black : .teal)
                     + Text(" \(ap)").font(.caption2.weight(.bold)).foregroundColor(hot ? Color(hex: 0x2A6670) : .sub))
-                    .frame(width: 84, alignment: .leading)
+                    .frame(minWidth: 84, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
                     if showShul {
                         ((local.isMine(m.shul) ? Text("★ ") : Text("")) + Text(m.shul))
-                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .oneLine().minimumScaleFactor(0.8)
                     } else {
                         Text(m.prayer)
                     }
@@ -222,7 +222,7 @@ struct MinyanRow: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(hot ? Color.teal : Color.clear, in: .rect(cornerRadius: 18, style: .continuous))
-            .opacity(past ? 0.4 : 1)
+            .opacity(past ? 0.65 : 1)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -302,10 +302,10 @@ struct DayStrip: View {
                         VStack(spacing: 1) {
                             Text(i == 0 ? "Today" : sat ? "Shabbat" : Day.fmt(iso, "EEE")).font(.caption2.weight(.semibold)).foregroundStyle(on ? Color.onTeal : Color.sub)
                             Text(iso.suffix(2).hasPrefix("0") ? String(iso.suffix(1)) : String(iso.suffix(2)))
-                                .font(.system(size: 20, weight: .bold)).foregroundStyle(on ? .black : Color.ink)
-                            Text(tag).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(on ? Color.onTeal : Color.coral).lineLimit(1).frame(height: 14).padding(.horizontal, 4)
+                                .font(.display(20)).foregroundStyle(on ? .black : Color.ink)
+                            Text(tag).font(.display(9.5)).foregroundStyle(on ? Color.onTeal : Color.coral).oneLine().frame(height: 14).padding(.horizontal, 4)
                         }
-                        .frame(width: 70).padding(.vertical, 9)
+                        .frame(width: 74).padding(.vertical, 9).dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .background(on ? Color.teal : Color.card, in: .rect(cornerRadius: 20))
                         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(on ? Color.teal : Color.line))
                     }
@@ -377,7 +377,7 @@ struct ZmanimList: View {
                         HStack {
                             Text("Shabbat candle lighting").font(.subheadline.weight(.bold))
                             Spacer()
-                            Text(clock(sunset - 18)).font(.system(size: 20, weight: .bold))
+                            Text(clock(sunset - 18)).font(.display(20))
                         }
                         .foregroundStyle(Color.coral)
                         .padding(.horizontal, 18).padding(.vertical, 14)
@@ -413,11 +413,11 @@ struct ZmanimList: View {
                     Spacer()
                     if on { Image(systemName: "bell.fill").font(.caption).foregroundStyle(hot ? .black : Color.teal) }
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(x.time).font(.system(size: 16, weight: .bold)).foregroundStyle(hot ? .black : Color.teal).monospacedDigit()
+                        Text(x.time).font(.display(16)).foregroundStyle(hot ? .black : Color.teal).monospacedDigit()
                         if hot { Text(until(x.at, from: now)).font(.caption2.weight(.bold)).foregroundStyle(Color.onTeal) }
                     }
                 }
-                .opacity(past && !hot ? 0.45 : 1)
+                .opacity(past && !hot ? 0.65 : 1)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -438,7 +438,7 @@ struct ZmanimList: View {
                             Label(on ? "Cancel the reminder" : "Remind me 15 min before", systemImage: on ? "bell.slash" : "bell")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(hot ? .black : Color.teal)
-                                .padding(.horizontal, 14).frame(height: 38)
+                                .padding(.horizontal, 14).frame(minHeight: 44)
                                 .background(hot ? Color.black.opacity(0.12) : Color.teal.opacity(0.14), in: .capsule)
                         }
                         .buttonStyle(.plain).padding(.top, 4)

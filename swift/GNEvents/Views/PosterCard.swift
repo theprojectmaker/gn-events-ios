@@ -20,7 +20,7 @@ struct PosterCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text("Announcement\(post.host.map { " · \($0)" } ?? "")")
-                        .font(.caption.weight(.semibold)).foregroundStyle(Color.teal).lineLimit(1)
+                        .font(.caption.weight(.semibold)).foregroundStyle(Color.teal).oneLine()
                     if post.isNew { Text("New").font(.caption.weight(.bold)).foregroundStyle(Color.coral) }
                 }
                 HStack(spacing: 6) {
@@ -47,7 +47,7 @@ struct PosterCard: View {
                 Flyer(url: url, ratio: post.ratio ?? 0.82).clipShape(.rect(cornerRadius: 24))
             } else {
                 Text(post.title)
-                    .font(.system(size: 34, weight: .bold))
+                    .font(.display(34))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.leading)
                     .padding(22)
@@ -56,7 +56,7 @@ struct PosterCard: View {
             }
             if full && !post.isEvent {
                 Text("ANNOUNCEMENT\(post.host.map { " · \($0.uppercased())" } ?? "")")
-                    .font(.caption2.weight(.bold)).tracking(1.3).foregroundStyle(Color.teal).lineLimit(1).padding(.top, 14).padding(.horizontal, 2)
+                    .font(.caption2.weight(.bold)).tracking(1.3).foregroundStyle(Color.teal).oneLine().padding(.top, 14).padding(.horizontal, 2)
             }
             FlowLayout(spacing: 8) {
                 if post.isStarred { StarTag() }
@@ -80,13 +80,13 @@ struct PosterCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("ANNOUNCEMENT\(post.host.map { " · \($0.uppercased())" } ?? "")")
-                    .font(.caption2.weight(.bold)).tracking(1.3).foregroundStyle(Color.teal).lineLimit(1)
+                    .font(.caption2.weight(.bold)).tracking(1.3).foregroundStyle(Color.teal).oneLine()
                 Spacer()
                 if post.isNew { Text("New").font(.footnote.weight(.bold)).foregroundStyle(Color.coral) }
             }
             if let picture { Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: 16)).padding(.top, 12) }
             else if let url = post.imageURL { Flyer(url: url, ratio: post.ratio ?? 1.5).clipShape(.rect(cornerRadius: 16)).padding(.top, 12) }
-            Text(post.title).font(.system(size: 22, weight: .bold)).foregroundStyle(Color.ink).padding(.top, 8)
+            Text(post.title).font(.display(22)).foregroundStyle(Color.ink).padding(.top, 8)
             if !post.text.isEmpty { Text(post.text).font(.subheadline).foregroundStyle(Color.sub).lineLimit(3).padding(.top, 6) }
             Byline(post: post).padding(.top, 8)
         }
@@ -105,7 +105,7 @@ struct Flyer: View {
     @State private var failed = false
     var body: some View {
         let shown = image ?? FlyerImages.cached(url)
-        Color.card
+        Color.card.accessibilityHidden(true)
             // The picture's own shape once it has loaded: the whole flyer shows, with nothing cut off.
             .aspectRatio(shown.map { $0.size.width / $0.size.height } ?? ratio, contentMode: .fit)
             .overlay {

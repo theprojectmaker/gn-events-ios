@@ -214,6 +214,34 @@ export async function onRequest({ request, env, params }) {
       return J(pub(a));
     }
 
+    // ---- problem reports: anyone can send one, only admins read them ----
+    const reports = async () => JSON.parse((await env.KV.get("reports")) || "[]");
+    if (path === "report" && method === "POST") {
+      if (!(await ipDay("report", 20))) return J({ error: "Too many reports from here today." }, 429);
+      const b = await request.json().catch(() => null);
+      const text = str(b?.text, 2000);
+      if (!text) return J({ error: "Say what's wrong" }, 400);
+      const email = str(b?.email, 120).toLowerCase();
+      const id = /^[a-f0-9-]{36}$/.test(b?.id || "") ? b.id : crypto.randomUUID();
+      const list = await reports();
+      // A phone that didn't hear the answer sends the same report again: keep it once.
+      if (!list.some((r) => r.id === id)) {
+        list.unshift({
+          id, about: str(b?.about, 20) || "other", text, page: str(b?.page, 200) || undefined, email: EMAIL.test(email) ? email : undefined,
+          app: str(b?.app, 40) || undefined, ios: str(b?.ios, 20) || undefined, at: new Date().toISOString(),
+        });
+        await env.KV.put("reports", JSON.stringify(list.slice(0, 300)));
+      }
+      return J({ ok: true }, 201);
+    }
+    if (path === "admin/reports" && method === "GET") return admin ? J(await reports()) : J({ error: "Admin only" }, 401);
+    const report = /^admin\/reports\/([a-f0-9-]{36})$/.exec(path);
+    if (report && method === "DELETE") {
+      if (!admin) return J({ error: "Admin only" }, 401);
+      await env.KV.put("reports", JSON.stringify((await reports()).filter((r) => r.id !== report[1])));
+      return J({ ok: true });
+    }
+
     if (path === "admin/check") return J({ ok: admin }, admin ? 200 : 401);
 
 

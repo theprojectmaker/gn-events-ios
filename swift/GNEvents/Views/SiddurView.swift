@@ -231,6 +231,7 @@ struct Reader: View {
         }
         .toolbar(.hidden, for: .tabBar)
         .staysAwake()
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         // The words carry their own sizes, so a new text size lays them out again, at the same place.
         .onChange(of: local.textSize) { _, _ in items = build() }
         .task {
@@ -335,7 +336,7 @@ struct Reader: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.top, big ? 30 : 22).padding(.bottom, 12)
-            .opacity(i.dim ? 0.35 : 1)
+            .opacity(i.dim ? 0.6 : 1)
         case .choice(let opts):
             // The reader runs right to left, so "leading" here is the right-hand side.
             VStack(alignment: .leading, spacing: 0) {
@@ -351,13 +352,13 @@ struct Reader: View {
             }
             .background(Color.card, in: .rect(cornerRadius: 16, style: .continuous))
             .padding(.vertical, size * 0.35)
-            .opacity(i.dim ? 0.35 : 1)
+            .opacity(i.dim ? 0.6 : 1)
         case .line(let note, let english):
             let hot = i.mark?.on == true
             Group {
                 if let raw = i.raw { Justified(html: raw, size: size) } else { Text(i.text) }
             }
-                .font(note ? (english ? .system(size: size * 0.6, weight: hot ? .bold : .regular) : .he(size * 0.62, bold: hot)) : english ? .system(size: size * 0.75) : .he(size))
+                .font(note ? (english ? .reader(size * 0.6, bold: hot) : .he(size * 0.62, bold: hot)) : english ? .reader(size * 0.75) : .he(size))
                 .foregroundStyle(note ? (hot ? Color.teal : Color.sub) : Color.ink)
                 .lineSpacing(note ? 3 : size * 0.3)
                 // "Leading" is the side each language starts on: right for Hebrew, left for English.
@@ -372,7 +373,7 @@ struct Reader: View {
                 .background { if hot { MarkBox(first: i.mark!.first, last: i.mark!.last) } }
                 .padding(.top, hot && i.mark?.first == true ? 4 : 0)
                 .padding(.bottom, hot && i.mark?.last == true ? 12 : 0)
-                .opacity(i.dim || i.mark?.on == false ? 0.35 : 1)
+                .opacity(i.dim || i.mark?.on == false ? 0.6 : 1)
         }
     }
 }
@@ -435,7 +436,7 @@ struct MishnahReader: View {
                     ForEach(Array(m.he.enumerated()), id: \.offset) { i, he in
                         Justified(html: he, size: size).frame(maxWidth: .infinity, alignment: .trailing)
                         if i < m.en.count {
-                            Text(m.en[i]).font(.system(size: size * 0.62)).foregroundStyle(Color.sub).lineSpacing(3)
+                            Text(m.en[i]).font(.reader(size * 0.62)).foregroundStyle(Color.sub).lineSpacing(3)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
@@ -458,6 +459,7 @@ struct MishnahReader: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { TextSizeMenu() } }
         .staysAwake()
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .toolbar(.hidden, for: .tabBar)
         .task { await load() }
     }
@@ -496,9 +498,18 @@ extension Rx {
 struct Justified: UIViewRepresentable {
     let html: String
     let size: CGFloat
+    /// Stretch the lines to the full width. Off, they stay as they are, with even spaces between the words.
+    var stretch = true
 
     func makeUIView(context: Context) -> JustifiedView { JustifiedView() }
-    func updateUIView(_ v: JustifiedView, context: Context) { v.text = Self.text(html, size); v.gap = size * 0.3 }
+    func updateUIView(_ v: JustifiedView, context: Context) {
+        // Grows with the text size set on the iPhone, like the rest of the app.
+        let type = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(context.environment.dynamicTypeSize))
+        let real = UIFontMetrics.default.scaledValue(for: size, compatibleWith: type)
+        v.stretch = stretch
+        v.text = Self.text(html, real)
+        v.gap = real * 0.3
+    }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: JustifiedView, context: Context) -> CGSize? {
         uiView.measure(proposal.width ?? 360)
     }
@@ -538,7 +549,10 @@ struct Justified: UIViewRepresentable {
 
 /// Draws right-to-left lines: every line but the last is stretched to the full width, and all start on the right.
 final class JustifiedView: UIView {
-    var text = NSAttributedString() { didSet { if text != oldValue { lines = []; laidOut = -1; accessibilityLabel = text.string; setNeedsDisplay() } } }
+    var text = NSAttributedString() { didSet { if text != oldValue { lines = []; laidOut = -1; accessibilityLabel = Self.spoken(text.string); setNeedsDisplay() } } }
+    var stretch = true { didSet { if stretch != oldValue { laidOut = -1; setNeedsDisplay() } } }
+    /// For VoiceOver: without the trop, which it would stumble over.
+    private static func spoken(_ t: String) -> String { String(String.UnicodeScalarView(t.unicodeScalars.filter { !(0x0591...0x05AF).contains($0.value) && $0.value != 0x05BD && $0.value != 0x05C0 })) }
     var gap: CGFloat = 0 { didSet { if gap != oldValue { laidOut = -1; setNeedsDisplay() } } }
     private struct Row { var line: CTLine; var x: CGFloat; var base: CGFloat }
     private var lines: [Row] = []
@@ -552,6 +566,7 @@ final class JustifiedView: UIView {
         contentMode = .redraw
         isAccessibilityElement = true
         accessibilityTraits = .staticText
+        accessibilityLanguage = "he"
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
@@ -578,7 +593,7 @@ final class JustifiedView: UIView {
             let last = start + n >= text.length
             // A line that is far from full would have its letters pulled apart, so it stays as it is.
             let natural = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-            if !last, natural > width * 0.86, let full = CTLineCreateJustifiedLine(line, 1, Double(width)) { line = full }
+            if stretch, !last, natural > width * 0.86, let full = CTLineCreateJustifiedLine(line, 1, Double(width)) { line = full }
             var up: CGFloat = 0, down: CGFloat = 0, lead: CGFloat = 0
             let w = CGFloat(CTLineGetTypographicBounds(line, &up, &down, &lead))
             lines.append(Row(line: line, x: width - w, base: y + up))

@@ -15,7 +15,7 @@ struct TopBar<Trailing: View, Below: View>: ViewModifier {
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 10) {
                     HStack(spacing: 8) {
-                        Text(title).font(.display(30)).foregroundStyle(Color.ink).lineLimit(1)
+                        Text(title).font(.display(30)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 8)
                         trailing()
                         TopBarButton(icon: "gearshape", label: "Settings", dot: (store.admin && !store.pending.isEmpty) || store.account?.app?.status == "denied") {
@@ -24,6 +24,7 @@ struct TopBar<Trailing: View, Below: View>: ViewModifier {
                     }
                     below()
                 }
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1) // it stays on screen: it may not fill it
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
                 .padding(.bottom, 10)
@@ -46,9 +47,9 @@ struct TopBarButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.display(16))
                 .foregroundStyle(on ? .black : Color.teal)
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
                 .background(on ? Color.teal : Color.card, in: .circle)
                 .overlay(alignment: .topTrailing) {
                     if dot { Circle().fill(Color.coral).frame(width: 10, height: 10).offset(x: -1, y: 1) }
@@ -56,6 +57,8 @@ struct TopBarButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityValue(dot ? "Needs attention" : "")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -66,7 +69,7 @@ struct TopBarText: View {
     var body: some View {
         Button(action: action) {
             Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(Color.teal)
-                .padding(.horizontal, 14).frame(height: 40)
+                .padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Color.card, in: .capsule)
         }
         .buttonStyle(.plain)

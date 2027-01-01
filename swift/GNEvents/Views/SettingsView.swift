@@ -72,6 +72,7 @@ struct SettingsView: View {
                         Button { dismiss(); router.tab = .home } label: {
                             LabeledContent { Text("\(store.pending.count)").foregroundStyle(store.pending.isEmpty ? Color.sub : Color.coral) } label: { Label("Posts waiting for approval", systemImage: "tray") }
                         }
+                        NavigationLink { ReportsView() } label: { Label("Problem reports", systemImage: "exclamationmark.bubble") }
                         if store.hasAdminCode { Button("Sign out of admin", role: .destructive) { store.signOut() } }
                     }
                 }
@@ -97,13 +98,16 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Mishnah of the day on Home", isOn: $local.mishnahBanner)
                     Toggle("Missed announcements", isOn: $local.missedBanner)
-                } header: { Text("Home") } footer: { Text("Missed announcements shows what's new when you open the app.") }
+                } footer: { Text("Missed announcements shows what's new when you open the app.") }
 
                 Section {
                     Label("Hold down on your Home Screen, tap Edit, then Add Widget, and search GN Events. On the Lock Screen, hold down and tap Customize.", systemImage: "square.grid.2x2").font(.subheadline)
                 } header: { Text("Widgets") }
+
+                Section {
+                    NavigationLink { ReportView() } label: { Label("Report a problem", systemImage: "exclamationmark.bubble") }
+                } footer: { Text("A wrong time, a mistake in a text, or anything that doesn't work.") }
 
                 Section("About") {
                     Link(destination: URL(string: "https://www.gnzmanim.com")!) { LabeledContent("Minyanim and zmanim", value: "gnzmanim.com") }

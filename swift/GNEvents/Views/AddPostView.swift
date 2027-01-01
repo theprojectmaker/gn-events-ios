@@ -165,7 +165,7 @@ struct AddPostView: View {
             HStack(spacing: 10) {
                 Image(systemName: icon).font(.title3)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(label).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(label).font(.headline).oneLine().minimumScaleFactor(0.75)
                     Text(sub).font(.caption).opacity(0.7)
                 }
                 Spacer(minLength: 0)
@@ -257,7 +257,7 @@ struct AddPostView: View {
                 HStack {
                     Text("More details").font(.headline).foregroundStyle(Color.ink)
                     if !f.more && !filled.isEmpty {
-                        Text(filled.joined(separator: ", ")).font(.footnote).foregroundStyle(Color.teal).lineLimit(1)
+                        Text(filled.joined(separator: ", ")).font(.footnote).foregroundStyle(Color.teal).oneLine()
                     } else {
                         Text(event ? "host, end time, cost, sign-up, link" : "host, link").font(.footnote).foregroundStyle(Color.sub)
                     }

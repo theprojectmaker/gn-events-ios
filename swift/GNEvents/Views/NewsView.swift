@@ -10,6 +10,19 @@ struct NewsView: View {
     @State private var since: String?
     /// The flyer someone just jumped to: outlined for a moment.
     @State private var lit: String?
+    @State private var savedOnly = false
+    @State private var query = ""
+    @State private var searchOn = false
+    @FocusState private var searchFocus: Bool
+
+    /// What a search (past events too) or Saved shows; nil for the whole page.
+    private var picked: [Post]? {
+        let q = query.trimmed.lowercased()
+        if !q.isEmpty {
+            return store.live.filter { p in [p.title, p.body, p.host, p.location].contains { $0?.lowercased().contains(q) == true } }.starredFirst
+        }
+        return savedOnly ? store.live.filter { local.saved.contains($0.id) }.starredFirst : nil
+    }
 
     var body: some View {
         let ann = store.live.filter { !$0.isEvent }.starredFirst
@@ -24,10 +37,19 @@ struct NewsView: View {
         ScrollViewReader { page in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    flyers("New since your last visit", fresh)
-                    flyers("Upcoming events", coming)
-                    flyers("Announcements", older)
-                    flyers("Past events", past)
+                    if let picked {
+                        flyers(query.trimmed.isEmpty ? "Saved" : "Results", picked)
+                        if picked.isEmpty {
+                            Text(query.trimmed.isEmpty ? "Nothing saved yet. Open a post and tap its bookmark to keep it here." : "Nothing matches \"\(query.trimmed)\".")
+                                .font(.subheadline).foregroundStyle(Color.sub).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 50)
+                        }
+                    } else {
+                        flyers("New since your last visit", fresh)
+                        flyers("Upcoming events", coming)
+                        flyers("Announcements", older)
+                        flyers("Past events", past)
+                        if store.ready && !store.canPost { share.padding(.top, 14) }
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 18)
@@ -35,6 +57,7 @@ struct NewsView: View {
             }
             .task(id: router.newsRequested) {
                 guard let want = router.newsRequested else { return }
+                savedOnly = false; query = ""; searchOn = false
                 while !store.ready { // opened before the posts have loaded
                     do { try await Task.sleep(for: .seconds(0.2)) } catch { return }
                 }
@@ -57,7 +80,7 @@ struct NewsView: View {
         }
         .background(Color.bg)
         .overlay {
-            if ann.isEmpty && events.isEmpty {
+            if picked == nil && ann.isEmpty && events.isEmpty {
                 ContentUnavailableView(store.ready ? "No flyers yet" : "Loading…", systemImage: "megaphone",
                                        description: Text(store.ready ? "When someone posts one, it shows up here." : ""))
             }
@@ -65,7 +88,24 @@ struct NewsView: View {
         .refreshable { await store.refresh() }
         .topBar("News") {
             if store.canPost { TopBarButton(icon: "plus", label: "New post") { router.addPost = .init() } }
+            TopBarButton(icon: savedOnly ? "bookmark.fill" : "bookmark", label: "Saved posts", on: savedOnly) { withAnimation(.snappy) { savedOnly.toggle() } }
+            TopBarButton(icon: "magnifyingglass", label: "Search", on: searchOn) {
+                withAnimation(.snappy) { searchOn.toggle() }
+                if searchOn { searchFocus = true } else { query = ""; searchFocus = false }
+            }
+        } below: {
+            if searchOn {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Color.sub).accessibilityHidden(true)
+                    TextField("Search events and announcements", text: $query)
+                        .focused($searchFocus).submitLabel(.search).autocorrectionDisabled()
+                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.sub).frame(width: 44, height: 44) }.accessibilityLabel("Clear search") }
+                }
+                .padding(.leading, 14).frame(minHeight: 44)
+                .background(Color.card, in: .capsule)
+            }
         }
+        .scrollDismissesKeyboard(.immediately)
         .onAppear {
             if since == nil { since = local.seenAt }
             local.markSeen(newest: ann.first?.createdAt)
@@ -74,6 +114,23 @@ struct NewsView: View {
         .onChange(of: store.posts) { _, _ in
             if router.tab == .news { local.markSeen(newest: store.live.filter { !$0.isEvent }.map(\.createdAt).max()) }
         }
+    }
+
+    private var share: some View {
+        Button { router.settings = true } label: {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Have something to share?").font(.headline).foregroundStyle(Color.ink)
+                    Text(store.account?.app?.status == "pending" ? "Your request to post is waiting for an admin." : "Shuls and groups can sign up to post here.")
+                        .font(.subheadline).foregroundStyle(Color.sub)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Color.sub).accessibilityHidden(true)
+            }
+            .padding(18).card()
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private func flyers(_ title: String, _ posts: [Post]) -> some View {

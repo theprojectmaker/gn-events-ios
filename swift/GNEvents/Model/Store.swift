@@ -31,6 +31,18 @@ struct Account: Codable, Identifiable, Hashable {
     var firstName: String { String(name.split(separator: " ").first ?? "") }
 }
 
+/// Something wrong in the app, told to the admins.
+struct Report: Codable, Identifiable, Hashable {
+    var id: String
+    var about: String
+    var text: String
+    var page: String?
+    var email: String?
+    var app: String?
+    var ios: String?
+    var at: String?
+}
+
 typealias Outcome = Result<Void, AppError>
 
 /// Posts are shared: everyone sees the same feed from the GN Events server. A post someone sends is
@@ -242,6 +254,37 @@ final class Store {
     func myPosts() async -> [Post]? {
         guard let (status, data) = try? await request("/mine"), status == 200 else { return nil }
         return try? JSONDecoder().decode([Post].self, from: data)
+    }
+
+    // ---- problem reports ----
+    private var unsent: [Report] {
+        get { UserDefaults.standard.data(forKey: "unsentReports").flatMap { try? JSONDecoder().decode([Report].self, from: $0) } ?? [] }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "unsentReports") }
+    }
+
+    /// Sends a report. One that can't go now is kept and tried again each time the app opens.
+    func report(_ r: Report) async -> Bool {
+        unsent.append(r)
+        await sendReports()
+        return !unsent.contains { $0.id == r.id }
+    }
+
+    func sendReports() async {
+        for r in unsent {
+            guard let d = try? JSONEncoder().encode(r), let body = try? JSONSerialization.jsonObject(with: d),
+                  let (status, _) = try? await request("/report", method: "POST", body: body) else { return }
+            // 400: the server will never take it. Anything else that isn't a yes is worth another try later.
+            if status == 201 || status == 400 { unsent.removeAll { $0.id == r.id } } else { return }
+        }
+    }
+
+    func reports() async -> [Report]? {
+        guard let (status, data) = try? await request("/admin/reports"), status == 200 else { return nil }
+        return try? JSONDecoder().decode([Report].self, from: data)
+    }
+
+    func deleteReport(_ id: String) async {
+        if (try? await request("/admin/reports/\(id)", method: "DELETE"))?.0 != 200 { Alerts.show("Not deleted", "Check your connection and try again.") }
     }
 
     // ---- admin: who may post ----

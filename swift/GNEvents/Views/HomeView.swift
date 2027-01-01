@@ -1,60 +1,16 @@
 import SwiftUI
 
+/// Home: the next minyan, what to daven, and what's on. Everything else has its own tab.
 struct HomeView: View {
     @Environment(Store.self) private var store
-    @Environment(Local.self) private var local
     @Environment(Router.self) private var router
-    @State private var savedOnly = false
-    @State private var query = ""
-    @State private var searchOn = false
-    @FocusState private var searchFocus: Bool
-
-    private var searching: Bool { !query.trimmed.isEmpty }
-
-    /// Searching looks through everything, past events too; Saved shows your bookmarks.
-    private var shown: [Post] {
-        let q = query.trimmed.lowercased()
-        return store.live.filter { p in
-            if !q.isEmpty { return [p.title, p.body, p.host, p.location].contains { $0?.lowercased().contains(q) == true } }
-            return savedOnly ? local.saved.contains(p.id) : !p.isPast
-        }.starredFirst
-    }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if !searching {
-                    TodayCard().padding(.bottom, 30)
-                    if store.admin && !store.pending.isEmpty { PendingBox().padding(.bottom, 30) }
-                    ComingUp(posts: store.live).padding(.bottom, 30)
-                    if local.mishnahBanner { MishnahCard() }
-                    SectionHeader(title: savedOnly ? "Saved" : "Latest",
-                                  action: savedOnly ? "Show all" : savedCount > 0 ? "Saved \(savedCount)" : nil) {
-                        withAnimation(.snappy) { savedOnly.toggle() }
-                    }
-                    .padding(.bottom, 12)
-                }
-
-                if shown.isEmpty {
-                    Text(emptyText)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.sub)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 30)
-                        .card()
-                } else {
-                    VStack(spacing: 26) {
-                        ForEach(shown) { p in
-                            Button { router.flyer(p.id) } label: { PosterCard(post: p, compact: true) }.buttonStyle(.plain)
-                        }
-                    }
-                }
-                if store.ready && !store.online && !shown.isEmpty {
-                    Text("Offline: showing the flyers saved on your phone.")
-                        .font(.footnote).foregroundStyle(Color.sub).frame(maxWidth: .infinity).padding(.top, 20)
-                }
-                if store.ready && !searching { postCard.padding(.top, 30) }
+            VStack(alignment: .leading, spacing: 28) {
+                TodayCard()
+                if store.admin && !store.pending.isEmpty { PendingBox() }
+                WhatsOn(posts: store.live)
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
@@ -62,58 +18,9 @@ struct HomeView: View {
         }
         .background(Color.bg)
         .refreshable { await store.refresh() }
-        .scrollDismissesKeyboard(.immediately)
         .topBar("Home") {
             if store.canPost { TopBarButton(icon: "plus", label: "New post") { router.addPost = .init() } }
-            TopBarButton(icon: "magnifyingglass", label: "Search", on: searchOn) {
-                withAnimation(.snappy) { searchOn.toggle() }
-                if searchOn { searchFocus = true } else { query = ""; searchFocus = false }
-            }
-        } below: {
-            if searchOn {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Color.sub)
-                    TextField("Search events and announcements", text: $query)
-                        .focused($searchFocus).submitLabel(.search).autocorrectionDisabled()
-                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.sub) } }
-                }
-                .padding(.horizontal, 12).frame(height: 40)
-                .background(Color.card, in: .capsule)
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
         }
-    }
-
-    private var savedCount: Int { store.live.filter { local.saved.contains($0.id) }.count }
-
-    private var emptyText: String {
-        if !store.ready { return "Loading…" }
-        if searching { return "Nothing matches \"\(query.trimmed)\"." }
-        if savedOnly { return "Nothing saved yet. Tap the bookmark on any post to keep it here." }
-        if !store.online { return "Can't reach the flyers right now. Pull down to try again." }
-        return "Nothing new right now."
-    }
-
-    private var postCard: some View {
-        let can = store.canPost
-        return Button {
-            if can { router.addPost = .init() } else { router.settings = true }
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "plus").font(.title3.weight(.bold)).foregroundStyle(.black)
-                    .frame(width: 40, height: 40).background(Color.teal, in: .circle)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(can ? "Post an event or announcement" : "Have something to share?").font(.headline).foregroundStyle(Color.ink)
-                    Text(can ? "An admin checks it before it goes up." : store.account?.app?.status == "pending" ? "Your request to post is waiting for an admin." : "Shuls and groups can sign up to post here.")
-                        .font(.footnote).foregroundStyle(Color.sub)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(Color.sub)
-            }
-            .padding(16)
-            .card()
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -151,55 +58,61 @@ struct PendingBox: View {
     }
 }
 
-/// A short agenda of the next dated events, so you see what's on without scrolling past every flyer.
-struct ComingUp: View {
+/// The next few events; with fewer than three coming, the newest announcements fill the list.
+/// Each opens its flyer on the News page, where all of them are.
+struct WhatsOn: View {
     let posts: [Post]
-    var max = 4
+    private let max = 3
+    @Environment(Store.self) private var store
     @Environment(Router.self) private var router
 
     var body: some View {
         let today = Day.iso(), tomorrow = Day.add(today, 1)
         let first = { (p: Post) in p.date! < today ? today : p.date! }
-        let list = posts.filter { $0.isEvent && $0.date != nil && !$0.isPast }
+        let events = posts.filter { $0.isEvent && $0.date != nil && !$0.isPast }
             .sorted { a, b in first(a) != first(b) ? first(a) < first(b) : (Post.minutes(a.time) ?? -1) < (Post.minutes(b.time) ?? -1) }
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Coming up", action: "Calendar") { router.tab = .calendar }
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(list.prefix(max).enumerated()), id: \.element.id) { i, p in
-                    let d = first(p)
-                    let label = d == today ? "Today" : d == tomorrow ? "Tomorrow" : Day.fmt(d, "EEEE")
-                    Button { router.flyer(p.id) } label: {
-                        HStack(spacing: 12) {
-                            VStack(spacing: 0) {
-                                Text(Day.fmt(d, "MMM").uppercased()).font(.caption2.weight(.bold)).foregroundStyle(d == today ? .black : Color.coral)
-                                Text(String(Day.cal.component(.day, from: Day.date(d)))).font(.display(20)).foregroundStyle(d == today ? .black : Color.ink)
-                            }
-                            .frame(width: 48, height: 52)
-                            .background(d == today ? Color.teal : Color.bg, in: .rect(cornerRadius: 14, style: .continuous))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(label).font(.caption.weight(.semibold)).foregroundStyle(Color.teal)
-                                Text(p.title).font(.headline).foregroundStyle(Color.ink).lineLimit(1)
-                                let where_ = [p.timeRange, p.location ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-                                if !where_.isEmpty { Text(where_).font(.footnote).foregroundStyle(Color.sub).lineLimit(1) }
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
-                        }
-                        .padding(.vertical, 10)
-                        .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Color.line).frame(height: 1) } }
-                        .contentShape(.rect)
+            .prefix(max)
+        let list = Array(events) + posts.filter { !$0.isEvent }.starredFirst.prefix(max - events.count)
+        VStack(alignment: .leading, spacing: 6) {
+            SectionHeader(title: "What's on", action: "All news") { router.tab = .news }
+            if list.isEmpty {
+                Text(!store.ready ? "Loading…" : store.online ? "Nothing new right now." : "Can't reach the news right now. Pull down to try again.")
+                    .font(.subheadline).foregroundStyle(Color.sub).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity).padding(24).card()
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
+                        let day = p.isEvent ? first(p) : nil
+                        let when = day.map { $0 == today ? "Today" : $0 == tomorrow ? "Tomorrow" : Day.fmt($0, "EEEMMMd") }
+                        row(p, [when ?? "Announcement", p.isEvent ? p.timeRange : p.host ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Color.line).frame(height: 1).padding(.leading, 18) } }
                     }
-                    .buttonStyle(.plain)
                 }
-                if list.count > max {
-                    Text("+\(list.count - max) more below").font(.caption.weight(.semibold)).foregroundStyle(Color.sub).frame(maxWidth: .infinity).padding(.top, 6)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .card()
+                .card(radius: 24)
             }
         }
+    }
+
+    private func row(_ p: Post, _ line: String) -> some View {
+        Button { router.flyer(p.id) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(line).font(.subheadline.weight(.semibold)).foregroundStyle(Color.teal)
+                    HStack(spacing: 6) {
+                        if p.isStarred { Image(systemName: "star.fill").font(.footnote).foregroundStyle(Color(hex: 0xFFC95C)).accessibilityLabel("Important") }
+                        Text(p.title).font(.headline).foregroundStyle(Color.ink)
+                    }
+                    if p.isEvent, let l = p.location, !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(Color.sub) }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 14)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the flyer")
     }
 }
