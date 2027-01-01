@@ -64,6 +64,7 @@ struct RootView: View {
             }
             // Testing only: `xcrun simctl launch <device> com.solyapps.gnevents -addPost` opens the post form.
             if ProcessInfo.processInfo.arguments.contains("-addPost") { router.addPost = .init() }
+            if ProcessInfo.processInfo.arguments.contains("-parasha") { router.siddurRequested = "parasha"; router.tab = .siddur }
             // `-testNewPost`: forget the newest post, then check, so its notification shows.
             if ProcessInfo.processInfo.arguments.contains("-testNewPost") {
                 UNUserNotificationCenter.current().removeAllDeliveredNotifications()

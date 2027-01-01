@@ -26,6 +26,9 @@ targets:
       # scripts/build-zmanim-year.mjs, shared with nothing else now.
       - path: ../data/gnzmanim
         type: syncedFolder
+      # Which parasha is read on which Shabbat (scripts/build-parasha.mjs); the texts are downloaded.
+      - path: ../data/parasha/weeks.json
+        buildPhase: resources
     dependencies:
       - target: GNEventsWidgets
     settings:

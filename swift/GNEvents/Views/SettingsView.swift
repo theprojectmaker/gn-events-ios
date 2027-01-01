@@ -107,7 +107,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     Link(destination: URL(string: "https://www.gnzmanim.com")!) { LabeledContent("Minyanim and zmanim", value: "gnzmanim.com") }
-                    Link(destination: URL(string: "https://www.sefaria.org")!) { LabeledContent("Mishnah of the day", value: "Sefaria") }
+                    Link(destination: URL(string: "https://www.sefaria.org")!) { LabeledContent("Mishnah and parasha texts", value: "Sefaria") }
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                 }
 

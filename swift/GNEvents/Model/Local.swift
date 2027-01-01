@@ -109,6 +109,9 @@ final class Local {
     var shemaMA: Bool { didSet { d.set(shemaMA, forKey: "shemaMA") } } // latest Shema by the Magen Avraham, not the Gra
     var prayed: [String: [String]] { didSet { d.set(prayed, forKey: "prayed") } } // what was ticked off, by date
 
+    var parashaSources: [String] { didSet { d.set(parashaSources, forKey: "parashaSources") } } // Shnayim Mikra: what to read after each pasuk
+    private var parasha: [String: [Int]] { didSet { d.set(parasha, forKey: "parasha") } } // its finished aliyot, by Shabbat
+
     private init() {
         if !d.bool(forKey: "migrated") { Local.migrate(d) }
         saved = d.stringArray(forKey: "saved") ?? []
@@ -133,6 +136,8 @@ final class Local {
         lastCall = d.object(forKey: "lastCall") as? Bool ?? true
         shemaMA = d.bool(forKey: "shemaMA")
         prayed = d.dictionary(forKey: "prayed") as? [String: [String]] ?? [:]
+        parashaSources = d.stringArray(forKey: "parashaSources") ?? ["onkelos"]
+        parasha = d.dictionary(forKey: "parasha") as? [String: [Int]] ?? [:]
         newPosts = d.object(forKey: "newPosts") as? Bool ?? true
     }
 
@@ -167,6 +172,17 @@ final class Local {
         var all = prayed.filter { $0.key >= Day.add(iso, -7) }
         all[iso] = (all[iso] ?? []).filter { $0 != p.rawValue } + (on ? [p.rawValue] : [])
         prayed = all
+    }
+
+    func parashaDone(_ week: String, _ aliyah: Int) -> Bool { parasha[week]?.contains(aliyah) == true }
+    func parashaCount(_ week: String) -> Int { parasha[week]?.count ?? 0 }
+    func setParashaDone(_ week: String, _ aliyah: Int, _ on: Bool) {
+        parasha[week] = (parasha[week] ?? []).filter { $0 != aliyah } + (on ? [aliyah] : [])
+    }
+    /// At least one stays on.
+    func toggleParashaSource(_ id: String) {
+        let left = parashaSources.filter { $0 != id }
+        parashaSources = left.count < parashaSources.count ? (left.isEmpty ? parashaSources : left) : parashaSources + [id]
     }
 
     func toggleSaved(_ id: String) {

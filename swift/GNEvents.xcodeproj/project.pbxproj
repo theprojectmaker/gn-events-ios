@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7116038F3848E49933A7ED83 /* weeks.json in Resources */ = {isa = PBXBuildFile; fileRef = D7281FE74EBAEABBBADDBDA9 /* weeks.json */; };
 		B2BE31BFCB136884D5DD6BF4 /* GNEventsWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 24A6A5C7DD637AF9D6C0EAAA /* GNEventsWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -36,6 +37,7 @@
 
 /* Begin PBXFileReference section */
 		24A6A5C7DD637AF9D6C0EAAA /* GNEventsWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = GNEventsWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D7281FE74EBAEABBBADDBDA9 /* weeks.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = weeks.json; sourceTree = "<group>"; };
 		E1CB2E2C1058F277A6B95BBB /* GNEvents.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GNEvents.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -84,6 +86,7 @@
 			children = (
 				9DA32DA2EB6895CD0AF0D278 /* ../data/gnzmanim */,
 				2F14B19600CF977EB137C237 /* GNEvents */,
+				3505573BF4568F5211BFE137 /* parasha */,
 				F3EF418CB8DDDDBED6D5A69A /* Shared */,
 				30E086520AB0A3D539471694 /* Widgets */,
 				0BCD96C64794083D621E0251 /* Products */,
@@ -97,6 +100,15 @@
 				24A6A5C7DD637AF9D6C0EAAA /* GNEventsWidgets.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		3505573BF4568F5211BFE137 /* parasha */ = {
+			isa = PBXGroup;
+			children = (
+				D7281FE74EBAEABBBADDBDA9 /* weeks.json */,
+			);
+			name = parasha;
+			path = ../data/parasha;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -192,6 +204,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7116038F3848E49933A7ED83 /* weeks.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

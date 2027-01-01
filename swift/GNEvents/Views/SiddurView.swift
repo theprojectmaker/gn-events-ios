@@ -54,19 +54,12 @@ struct SiddurView: View {
                     }
 
                     Text("לימוד").font(.he(15, bold: true)).foregroundStyle(Color.sub).padding(.top, 14)
-                    NavigationLink(value: "mishnah") {
-                        HStack {
-                            Image(systemName: "chevron.left").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 0) {
-                                Text("משנה יומית").font(.he(20)).foregroundStyle(Color.ink)
-                                Text("Mishnah of the day").font(.caption).foregroundStyle(Color.sub)
-                            }
-                        }
-                        .padding(.horizontal, 18).padding(.vertical, 11)
-                        .card(radius: 22)
+                    VStack(spacing: 0) {
+                        study("parasha", "שניים מקרא ואחד תרגום", parashaLine)
+                        Rectangle().fill(Color.line).frame(height: 0.5)
+                        study("mishnah", "משנה יומית", "Mishnah of the day")
                     }
-                    .buttonStyle(.plain)
+                    .card(radius: 22)
 
                     Text("הטקסט מבוסס על ספריא, באמצעות OnlineSiddur.com, בהרשאה").font(.he(12)).foregroundStyle(Color.sub)
                         .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 20)
@@ -77,6 +70,7 @@ struct SiddurView: View {
             .topBar("Siddur")
             .navigationDestination(for: String.self) { id in
                 if id == "mishnah" { MishnahReader() }
+                else if id == "parasha" { ParashaReader() }
                 else if let book, let s = book.services.first(where: { $0.id == id }) { Reader(service: s, nusach: local.nusach) }
             }
         }
@@ -84,11 +78,35 @@ struct SiddurView: View {
         // Home opened a prayer or the Mishnah. The book has to be there before its page can show.
         .task(id: router.siddurRequested) {
             guard let id = router.siddurRequested else { return }
-            if id != "mishnah" && book == nil { await load() }
+            let study = id == "mishnah" || id == "parasha"
+            if !study && book == nil { await load() }
             guard !Task.isCancelled else { return }
-            path = id == "mishnah" || book?.services.contains(where: { $0.id == id }) == true ? [id] : []
+            path = study || book?.services.contains(where: { $0.id == id }) == true ? [id] : []
             router.siddurRequested = nil
         }
+    }
+
+    private func study(_ id: String, _ he: String, _ en: String) -> some View {
+        NavigationLink(value: id) {
+            HStack {
+                Image(systemName: "chevron.left").font(.footnote.weight(.semibold)).foregroundStyle(Color.sub)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(he).font(.he(20)).foregroundStyle(Color.ink)
+                    Text(en).font(.caption).foregroundStyle(Color.sub)
+                }
+            }
+            .padding(.horizontal, 18).padding(.vertical, 11)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// "Shnayim Mikra · Shemot · 3 of 7 done"
+    private var parashaLine: String {
+        guard let w = Parasha.current().flatMap({ Parasha.weeks[safe: $0] }), let r = Parasha.reading(w) else { return "Shnayim Mikra" }
+        let c = local.parashaCount(w.d), n = Parasha.count(w)
+        return "Shnayim Mikra · \(r.en)" + (c == n ? " · Finished" : c > 0 ? " · \(c) of \(n) done" : "")
     }
 
     /// The prayer for this time of day, big, with what is different today.
